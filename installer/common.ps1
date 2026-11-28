@@ -42,8 +42,10 @@ function Invoke-Quiet([string]$Exe, [string[]]$Arguments) {
 
 function Test-PythonExe([string]$Exe, [string[]]$Prefix = @()) {
     # Vrati cestu k python.exe, ak ide o Python >= 3.11, inak $null.
-    $r = Invoke-Quiet $Exe ($Prefix + @('-c', 'import sys;print(sys.executable if sys.version_info>=(3,11) else "")'))
-    if ($r.Code -eq 0 -and $r.Out -and (Test-Path $r.Out) -and ($r.Out -notlike '*WindowsApps*')) { return $r.Out }
+    # Pozor: vo Windows PowerShell 5.1 sa vnutorne uvodzovky v argumentoch strácajú, preto ich v kode pre Python nepouzivame.
+    $r = Invoke-Quiet $Exe ($Prefix + @('-c', 'import sys;print(sys.executable);sys.exit(0 if sys.version_info>=(3,11) else 1)'))
+    $path = ($r.Out -split "`r?`n" | Select-Object -First 1)
+    if ($r.Code -eq 0 -and $path -and (Test-Path $path) -and ($path -notlike '*WindowsApps*')) { return $path }
     return $null
 }
 
