@@ -115,8 +115,14 @@ jobs:
           if ($f -ne '8449') { throw "firewall: $f" }
           $unins = Join-Path $env:ProgramFiles 'RouterMonitor\unins000.exe'
           if (-not (Test-Path $unins)) { throw 'chyba odinstalator' }
-          $u = Start-Process $unins -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
-          if (-not $u.WaitForExit(180000)) { throw 'odinstalator visi' }
+          $u = Start-Process $unins -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:RUNNER_TEMP\unins.log" -PassThru
+          if (-not $u.WaitForExit(120000)) {
+            Write-Host 'Odinstalator visi. Procesy:'
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'unins|_iu|powershell|python|cmd' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }
+            Write-Host '--- unins.log'; Get-Content "$env:RUNNER_TEMP\unins.log" -Tail 40 -ErrorAction SilentlyContinue
+            Write-Host '--- routermon-install.log'; Get-Content "$env:TEMP\routermon-install.log" -Tail 20 -ErrorAction SilentlyContinue
+            throw 'odinstalator visi'
+          }
           Start-Sleep -Seconds 5
           if (Get-ScheduledTask -TaskName RouterMonitor -ErrorAction SilentlyContinue) { throw 'uloha po odinstalovani ostala' }
           if (Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' -ErrorAction SilentlyContinue) { throw 'pravidlo firewallu ostalo' }
