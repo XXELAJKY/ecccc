@@ -31,24 +31,35 @@ function Get-PortOwner([int]$Port) {
     return 'nezname'
 }
 
+function Invoke-Quiet([string]$Exe, [string[]]$Arguments) {
+    # Spusti natívny príkaz, ignoruje stderr aj chybový kód (Windows PowerShell 5.1 pri $ErrorActionPreference='Stop'
+    # inak ukončí skript už pri samotnom texte na stderr, napr. "No suitable Python runtime found").
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+    try { $out = & $Exe @Arguments 2>$null; return @{ Code = $LASTEXITCODE; Out = (($out | Out-String).Trim()) } }
+    catch { return @{ Code = 1; Out = '' } }
+    finally { $ErrorActionPreference = $prev }
+}
+
+function Test-PythonExe([string]$Exe, [string[]]$Prefix = @()) {
+    # Vrati cestu k python.exe, ak ide o Python >= 3.11, inak $null.
+    $r = Invoke-Quiet $Exe ($Prefix + @('-c', 'import sys;print(sys.executable if sys.version_info>=(3,11) else "")'))
+    if ($r.Code -eq 0 -and $r.Out -and (Test-Path $r.Out) -and ($r.Out -notlike '*WindowsApps*')) { return $r.Out }
+    return $null
+}
+
 function Find-Python {
     # Hlada Python >= 3.11 (py launcher, PATH, standardne umiestnenia).
-    $cands = @()
     $py = Get-Command py.exe -ErrorAction SilentlyContinue
     if ($py) {
-        foreach ($v in '3.13', '3.12', '3.11') {
-            $p = & $py.Source "-$v" -c 'import sys;print(sys.executable)' 2>$null
-            if ($LASTEXITCODE -eq 0 -and $p) { $cands += $p.Trim() }
+        foreach ($v in '-3.13', '-3.12', '-3.11') {
+            $p = Test-PythonExe $py.Source @($v); if ($p) { return $p }
         }
+        $p = Test-PythonExe $py.Source @('-3'); if ($p) { return $p }
     }
-    foreach ($n in 'python.exe') { $c = Get-Command $n -ErrorAction SilentlyContinue; if ($c) { $cands += $c.Source } }
-    foreach ($d in 'C:\Program Files\Python313', 'C:\Program Files\Python312', 'C:\Program Files\Python311') {
-        if (Test-Path "$d\python.exe") { $cands += "$d\python.exe" }
-    }
-    foreach ($c in ($cands | Select-Object -Unique)) {
-        if ($c -like '*WindowsApps*') { continue }   # zastupny odkaz na Microsoft Store
-        $ok = & $c -c 'import sys;print(1 if sys.version_info>=(3,11) else 0)' 2>$null
-        if ($LASTEXITCODE -eq 0 -and "$ok".Trim() -eq '1') { return $c }
+    $c = Get-Command python.exe -ErrorAction SilentlyContinue
+    if ($c -and $c.Source -notlike '*WindowsApps*') { $p = Test-PythonExe $c.Source; if ($p) { return $p } }
+    foreach ($d in 'C:\Program Files\Python313', 'C:\Program Files\Python312', 'C:\Program Files\Python311', "$env:LOCALAPPDATA\Programs\Python\Python313", "$env:LOCALAPPDATA\Programs\Python\Python312", "$env:LOCALAPPDATA\Programs\Python\Python311") {
+        if (Test-Path "$d\python.exe") { $p = Test-PythonExe "$d\python.exe"; if ($p) { return $p } }
     }
     return $null
 }

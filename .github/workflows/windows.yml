@@ -22,6 +22,14 @@ jobs:
             $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e)
             if ($e) { $e | Out-Host; throw "Chyba syntaxe: $($_.Name)" }
           }
+      - name: Hladanie Pythonu - chybajuca verzia nesmie ukoncit skript (Windows PowerShell 5.1)
+        shell: powershell
+        run: |
+          . installer\common.ps1
+          $r = Test-PythonExe (Get-Command py.exe).Source @('-3.99')
+          if ($r) { throw 'neocakavany vysledok' }
+          Write-Host "Find-Python: $(Find-Python)"
+          if (-not (Find-Python)) { throw 'Python sa nenasiel, hoci je nainstalovany' }
       - name: Skusobna instalacia (konzolova)
         shell: powershell
         run: |
