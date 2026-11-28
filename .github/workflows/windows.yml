@@ -91,9 +91,22 @@ jobs:
         run: installer\inno\build.ps1
       - name: Tichy beh grafickeho instalatora (.exe), kontrola a odinstalovanie
         shell: powershell
+        timeout-minutes: 20
         run: |
           $exe = (Get-ChildItem dist\RouterMonitor-Setup-*.exe).FullName
-          $p = Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:RUNNER_TEMP\inno.log", '/Host=localhost', '/Port=8449', '/AdminUser=admin', '/AdminPassword=Test-heslo-12345' -Wait -PassThru
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:RUNNER_TEMP\inno.log", '/Host=localhost', '/Port=8449', '/AdminUser=admin', '/AdminPassword=Test-heslo-12345' -PassThru
+          $end = (Get-Date).AddMinutes(12)
+          while (-not $p.HasExited -and (Get-Date) -lt $end) {
+            Start-Sleep -Seconds 20
+            Write-Host "--- $(Get-Date -Format T) instalator bezi; log:"
+            Get-Content "$env:TEMP\routermon-install.log" -Tail 3 -ErrorAction SilentlyContinue
+          }
+          if (-not $p.HasExited) {
+            Write-Host 'Instalator sa nedokoncil do 12 minut. Procesy:'
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'Router|powershell|python|msiexec|chrome' } | ForEach-Object { "$($_.ProcessId) $($_.Name) $($_.CommandLine)" }
+            Get-Content "$env:RUNNER_TEMP\inno.log" -Tail 30
+            throw 'instalator visi'
+          }
           Write-Host "Kod instalatora: $($p.ExitCode)"
           if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\inno.log" -Tail 40; Get-Content "$env:TEMP\routermon-install.log" -ErrorAction SilentlyContinue | Select-Object -Last 40; throw 'instalator zlyhal' }
           $ok = $false; 1..30 | ForEach-Object { if (-not $ok) { $c = curl.exe -sk -o NUL -w "%{http_code}" https://127.0.0.1:8449/healthz; if ($c -eq '200') { $ok = $true } else { Start-Sleep 2 } } }
@@ -102,7 +115,8 @@ jobs:
           if ($f -ne '8449') { throw "firewall: $f" }
           $unins = Join-Path $env:ProgramFiles 'RouterMonitor\unins000.exe'
           if (-not (Test-Path $unins)) { throw 'chyba odinstalator' }
-          $u = Start-Process $unins -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          $u = Start-Process $unins -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -PassThru
+          if (-not $u.WaitForExit(180000)) { throw 'odinstalator visi' }
           Start-Sleep -Seconds 5
           if (Get-ScheduledTask -TaskName RouterMonitor -ErrorAction SilentlyContinue) { throw 'uloha po odinstalovani ostala' }
           if (Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' -ErrorAction SilentlyContinue) { throw 'pravidlo firewallu ostalo' }

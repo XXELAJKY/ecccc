@@ -158,3 +158,20 @@ def test_search_ignores_diacritics(env):
         c.execute("UPDATE transfers SET patient_name='Kováč Ján' WHERE study_uid='1.2.0'")
     assert "Kováč Ján" in make_client(app, "lab").get("/routers/router-a?q=kovac+jan").text
     assert make_client(app, "lab").get("/api/v1/routers/router-a/transfers?q=KOVÁČ").json()["total"] == 1
+
+
+def test_sender_stats(env):
+    app, _ = env
+    d = make_client(app, "lab").get("/api/v1/routers/router-a/senders?dir=recv&p=7d").json()
+    assert d["studies"] == 3 and d["total"] == 2 and d["rows"][0]["party"] == "site-1.example" and d["rows"][0]["n"] == 2
+    assert d["rows"][0]["share"] == 66.7 and d["volume"]
+    page = make_client(app, "lab").get("/routers/router-a?tab=senders").text
+    assert "site-1.example" in page and "site-2.example" in page and "q=site-1.example" in page
+    assert "Žiadne prenosy" in make_client(app, "lab").get("/routers/router-a?tab=senders&dir=sent").text  # prázdny zoznam sa vykreslí
+    # marketing nevidí objem
+    mk = make_client(app, "mkt").get("/api/v1/routers/router-a/senders").json()
+    assert mk["volume"] == "" and mk["rows"][0]["size"] == "" and mk["rows"][0]["size_bytes"] is None
+    # recepcia len svoje pracovisko
+    rc = make_client(app, "rec").get("/api/v1/routers/router-a/senders").json()
+    assert [x["party"] for x in rc["rows"]] == ["site-1.example"] and rc["studies"] == 2
+    assert make_client(app, "rec").get("/api/v1/routers/router-b/senders").status_code == 404

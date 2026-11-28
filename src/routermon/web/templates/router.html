@@ -21,6 +21,7 @@
   <div class="tabs" role="tablist">
     <a href="?tab=recv&p={{ period }}" class="{{ 'on' if tab == 'recv' }}">Prijaté</a>
     <a href="?tab=sent&p={{ period }}" class="{{ 'on' if tab == 'sent' }}">Odoslané</a>
+    <a href="?tab=senders&p={{ period }}" class="{{ 'on' if tab == 'senders' }}">Podľa pracovísk</a>
     {% if p.can('fwcache') %}<a href="?tab=fc&p={{ period }}" class="{{ 'on' if tab == 'fc' }}">Forward cache ({{ fc_count }})</a>
     <a href="?tab=log&p={{ period }}" class="{{ 'on' if tab == 'log' }}">Logy</a>{% endif %}
   </div>
@@ -40,6 +41,19 @@
       <td>{{ x.mod }}</td><td>{{ x.desc }}</td><td>{{ x.series if x.series is not none }}</td><td>{{ x.images if x.images is not none }}</td>{% if show_volume %}<td>{{ x.size }}</td>{% endif %}<td>{{ x.dur }}</td>
       <td>{% if x.completed == 1 %}<span class="badge b-ok">Hotovo</span>{% elif x.completed == 0 %}<span class="badge b-warn">Prebieha</span>{% endif %}</td></tr>
     {% else %}<tr><td colspan="10" class="muted">Žiadne prenosy v zvolenom období.</td></tr>{% endfor %}</tbody>
+  </table></div>
+
+  {% elif tab == 'senders' %}
+  <div class="row" style="padding:12px 18px"><div class="seg" role="group" aria-label="Smer">
+      <a href="?tab=senders&p={{ period }}&dir=recv" class="{{ 'on' if dir == 'recv' }}">Prijaté od</a>
+      <a href="?tab=senders&p={{ period }}&dir=sent" class="{{ 'on' if dir == 'sent' }}">Odoslané na</a></div>
+    <span class="small muted grow">{{ sd.total }} {{ 'odosielateľov' if dir == 'recv' else 'príjemcov' }} · {{ sd.studies }} štúdií{% if sd.volume %} · {{ sd.volume }}{% endif %} · {{ periods[period] }}</span></div>
+  <div class="tbl"><table>
+    <thead><tr><th>{{ 'Odosielateľ' if dir == 'recv' else 'Príjemca' }}</th><th style="width:30%">Podiel</th><th>Štúdií</th><th>Obrázkov</th>{% if show_volume %}<th>Objem</th>{% endif %}<th>Posledný prenos</th></tr></thead>
+    <tbody>{% for x in sd.rows %}<tr><td class="mono"><a href="?tab={{ dir }}&p={{ period }}&q={{ x.party|urlencode }}"><b>{{ x.party }}</b></a></td>
+      <td><div class="hbar"><span class="b"><i style="width:{{ x.pct }}%"></i></span><span class="small muted" style="flex:0 0 52px;text-align:right">{{ x.share }} %</span></div></td>
+      <td><b>{{ x.n }}</b></td><td>{{ x.images }}</td>{% if show_volume %}<td>{{ x.size }}</td>{% endif %}<td>{{ x.last }}</td></tr>
+    {% else %}<tr><td colspan="6" class="muted">Žiadne prenosy v zvolenom období.</td></tr>{% endfor %}</tbody>
   </table></div>
 
   {% elif tab == 'fc' %}

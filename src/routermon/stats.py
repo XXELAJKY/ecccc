@@ -205,6 +205,33 @@ def transfer_list(conn: sqlite3.Connection, principal: Principal, router_id: int
     return {"rows": out, "total": total, "page": page, "pages": pages, "q": q}
 
 
+def sender_stats(conn: sqlite3.Connection, principal: Principal, router_id: int, direction: str, p: str) -> dict:
+    """Statistika podla odosielatela (recv) alebo prijemcu (sent) za obdobie; respektuje rolu a pridelene pracoviska."""
+    now = datetime.now()
+    start, end = period_bounds(p if p in PERIODS else "7d", now)
+    empty = {"rows": [], "total": 0, "studies": 0, "volume": ""}
+    if router_id not in principal.router_ids([router_id]):
+        return empty
+    sites = principal.site_filter(router_id)
+    where = "router_id=? AND direction=? AND started_at>=? AND started_at<? AND party<>''"
+    params: list = [router_id, direction, start.strftime(FMT), end.strftime(FMT)]
+    if sites is not None:
+        if not sites:
+            return empty
+        where += f" AND party IN ({','.join('?' * len(sites))})"
+        params += sites
+    rs = conn.execute(
+        f"SELECT party, COUNT(*) n, COALESCE(SUM(images),0) images, COALESCE(SUM(size_bytes),0) size, MAX(started_at) last "
+        f"FROM transfers WHERE {where} GROUP BY party ORDER BY n DESC, party", params).fetchall()
+    total = sum(r["n"] for r in rs)
+    top = rs[0]["n"] if rs else 1
+    show_volume = principal.can("volume")
+    rows = [{"party": r["party"], "n": r["n"], "share": round(r["n"] / total * 100, 1) if total else 0, "pct": round(r["n"] / top * 100),
+             "images": r["images"], "size": fmt_bytes(r["size"]) if show_volume else "", "size_bytes": r["size"] if show_volume else None,
+             "last": r["last"][:16]} for r in rs]
+    return {"rows": rows, "total": len(rows), "studies": total, "volume": fmt_bytes(sum(r["size"] for r in rs)) if show_volume else ""}
+
+
 def _dur(sec: int | None) -> str:
     if sec is None:
         return ""

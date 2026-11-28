@@ -185,12 +185,13 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         return render(request, "overview.html", pr, active="overview", d=data, show_volume=pr.can("volume"))
 
     @app.get("/routers/{aet}", response_class=HTMLResponse)
-    def router_detail(request: Request, aet: str, tab: str = "recv", p: str = "7d", page: int = 1, q: str = ""):
+    def router_detail(request: Request, aet: str, tab: str = "recv", p: str = "7d", page: int = 1, q: str = "", dir: str = "recv"):
         pr = need(request, "transfers")
+        dir = dir if dir in ("recv", "sent") else "recv"
         p = p if p in stats.PERIODS else "7d"
         if tab in ("fc", "log") and not pr.can("fwcache"):
             tab = "recv"
-        if tab not in ("recv", "sent", "fc", "log"):
+        if tab not in ("recv", "sent", "senders", "fc", "log"):
             tab = "recv"
         with db.connect() as c:
             r = get_router(c, aet, pr)
@@ -199,6 +200,8 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             extra: dict = {}
             if tab in ("recv", "sent"):
                 extra["t"] = stats.transfer_list(c, pr, r["id"], tab, p, page, q=q)
+            elif tab == "senders":
+                extra["sd"] = stats.sender_stats(c, pr, r["id"], dir, p)
             elif tab == "fc":
                 rows = []
                 for f in latest_fc(c, r["id"]):
@@ -212,7 +215,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             else:
                 extra["logs"] = [dict(x) for x in c.execute("SELECT ts,level,source,message,dest,reason FROM log_events WHERE router_id=? ORDER BY ts DESC LIMIT 200", (r["id"],))]
             fc_count = len(latest_fc(c, r["id"])) if pr.can("fwcache") else 0
-        return render(request, "router.html", pr, active="router:" + aet, r=dict(r), card=card, tab=tab, period=p, periods=stats.PERIODS, q=" ".join(q.split())[:80],
+        return render(request, "router.html", pr, active="router:" + aet, r=dict(r), card=card, tab=tab, period=p, periods=stats.PERIODS, q=" ".join(q.split())[:80], dir=dir,
                       fc_count=fc_count, show_volume=pr.can("volume"), **extra)
 
     # ---- správa používateľov ---------------------------------------------------------------
@@ -502,6 +505,15 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         if pr.can("volume"):
             out["volume"] = card["volume"]
         return out
+
+    @app.get("/api/v1/routers/{aet}/senders")
+    def api_senders(request: Request, aet: str, dir: str = "recv", p: str = "7d"):
+        pr = need(request, "transfers", html=False)
+        if dir not in ("recv", "sent"):
+            raise HTTPException(400, "dir musí byť recv alebo sent")
+        with db.connect() as c:
+            r = get_router(c, aet, pr)
+            return stats.sender_stats(c, pr, r["id"], dir, p)
 
     @app.get("/api/v1/routers/{aet}/transfers")
     def api_transfers(request: Request, aet: str, dir: str = "recv", p: str = "7d", page: int = 1, q: str = ""):
