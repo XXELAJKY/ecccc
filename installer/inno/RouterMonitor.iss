@@ -143,7 +143,14 @@ begin
 end;
 
 function InitializeUninstall: Boolean;
+var I: Integer;
 begin
   Result := True;
-  RemoveDataChoice := MsgBox('Odstrániť aj dáta (databáza, certifikáty, nastavenia)?' + #13#10 + 'Zvoľte „Nie“, ak chcete dáta zachovať.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
+  if UninstallSilent then begin
+    { tichy rezim: ziadna otazka; data sa zachovaju, ak nie je zadany parameter /RemoveData }
+    RemoveDataChoice := False;
+    for I := 1 to ParamCount do
+      if CompareText(ParamStr(I), '/RemoveData') = 0 then RemoveDataChoice := True;
+  end else
+    RemoveDataChoice := MsgBox('Odstrániť aj dáta (databáza, certifikáty, nastavenia)?' + #13#10 + 'Zvoľte „Nie“, ak chcete dáta zachovať.', mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES;
 end;
