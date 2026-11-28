@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}Prihlásenie · Router Monitor{% endblock %}
+{% block content %}
+<div class="login card">
+  <h1>Prihlásenie</h1>
+  {% if error %}<div class="note err">{{ error }}</div>{% endif %}
+  <form method="post" action="/login" class="stack">
+    <input type="hidden" name="next" value="{{ next }}">
+    <label class="f">Používateľ<input type="text" name="username" autocomplete="username" required autofocus></label>
+    <label class="f">Heslo<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn pri" type="submit">Prihlásiť</button>
+  </form>
+</div>
+{% endblock %}

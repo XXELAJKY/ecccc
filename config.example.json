@@ -1,0 +1,11 @@
+{
+  "data_dir": "./data",
+  "bind": "0.0.0.0",
+  "port": 8448,
+  "hostname": "monitor.example.local",
+  "store_patient_names": true,
+  "session_hours": 12,
+  "driver": "playwright",
+  "retention_days": 400,
+  "source_to_direction": {"history": "recv", "received": "sent", "sent": "sent"}
+}

@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Používatelia · Router Monitor{% endblock %}
+{% block content %}
+<div class="row"><div><div class="small muted"><a href="/">Prehľad</a> › Správa</div><h1>Používatelia a roly</h1></div></div>
+
+<section class="card flush">
+  <div class="hd">Používatelia</div>
+  <div class="tbl"><table>
+    <thead><tr><th>Meno</th><th>Rola</th><th>Prístup k</th><th>Posledné prihlásenie</th><th>Stav</th></tr></thead>
+    <tbody>{% for u in users %}<tr><td><b>{{ u.display_name or u.username }}</b><div class="small muted mono">{{ u.username }}</div></td><td>{{ role_labels[u.role] }}</td>
+      <td>{% if u.role == 'recepcia' %}{% for s in u.scope_rows %}<span class="badge b-acc">{{ s.aet }}{{ ' · ' ~ s.site if s.site }}</span> {% else %}<span class="muted">nič nepridelené</span>{% endfor %}{% else %}<span class="muted">podľa roly</span>{% endif %}</td>
+      <td class="muted">{{ u.last_login or '—' }}</td><td><span class="badge {{ 'b-ok' if u.active else 'b-warn' }}">{{ 'Aktívny' if u.active else 'Pozastavený' }}</span></td></tr>
+    <tr><td colspan="5" style="padding:0"><details class="edit"><summary>Upraviť: {{ u.username }}</summary>
+      <form method="post" action="/admin/users/{{ u.id }}/update" class="stack" style="padding:8px 0 14px">
+        <input type="hidden" name="csrf" value="{{ csrf }}">
+        <div class="fields">
+          <label class="f">Zobrazované meno<input type="text" name="display_name" value="{{ u.display_name }}"></label>
+          <label class="f">E-mail<input type="email" name="email" value="{{ u.email }}"></label>
+          <label class="f">Rola<select name="role">{% for r in roles %}<option value="{{ r }}" {{ 'selected' if r == u.role }}>{{ role_labels[r] }}</option>{% endfor %}</select></label>
+          <label class="f">Nové heslo (min. 12 znakov, prázdne = bez zmeny)<input type="password" name="password" autocomplete="new-password"></label>
+        </div>
+        <label class="c"><input type="checkbox" name="active" {{ 'checked' if u.active }}> Aktívny účet</label>
+        {% if u.role == 'recepcia' %}<div><b>Pridelené routery a pracoviská</b> <span class="small muted">(pracoviská oddeľ čiarkou, prázdne = všetky pracoviská routera)</span>
+          {% for r in routers %}<div class="fields" style="align-items:center"><label class="c" style="flex:0 0 200px"><input type="checkbox" name="r_{{ r.id }}" {{ 'checked' if r.id in u.scopes }}> <span class="mono">{{ r.aet }}</span></label>
+            <label class="f" style="flex:1 1 300px"><input type="text" name="s_{{ r.id }}" value="{{ u.scopes[r.id]|select|join(', ') if r.id in u.scopes }}" placeholder="napr. site-1.example, site-2.example"></label></div>{% endfor %}</div>{% endif %}
+        <div><button class="btn pri sm" type="submit">Uložiť</button></div>
+      </form></details></td></tr>
+    {% endfor %}</tbody>
+  </table></div>
+</section>
+
+<section class="card">
+  <h2 style="margin-bottom:10px">Pridať používateľa</h2>
+  <form method="post" action="/admin/users/create" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields">
+      <label class="f">Prihlasovacie meno<input type="text" name="username" required autocomplete="off"></label>
+      <label class="f">Zobrazované meno<input type="text" name="display_name"></label>
+      <label class="f">E-mail<input type="email" name="email"></label>
+      <label class="f">Rola<select name="role">{% for r in roles %}<option value="{{ r }}">{{ role_labels[r] }}</option>{% endfor %}</select></label>
+      <label class="f">Heslo (min. 12 znakov)<input type="password" name="password" required autocomplete="new-password"></label>
+    </div>
+    <div class="small muted">Recepcii pracoviská prideľ po vytvorení v zozname vyššie (Upraviť).</div>
+    <div><button class="btn pri" type="submit">Vytvoriť</button></div>
+  </form>
+</section>
+
+<section class="card flush">
+  <div class="hd">Oprávnenia podľa roly</div>
+  <div class="tbl"><table>
+    <thead><tr><th>Oprávnenie</th>{% for r in roles %}<th>{{ role_labels[r] }}</th>{% endfor %}</tr></thead>
+    <tbody>
+    {% for key, label in [('stats','Prehľad štatistík'),('transfers','Detail routera a zoznam prenosov'),('names','Mená pacientov'),('volume','Objemy dát'),('fwcache','Forward cache a logy'),('mail','E-mailové upozornenia'),('export','Export, API a RSS'),('manage','Správa používateľov a routerov')] %}
+    <tr><td>{{ label }}</td>{% for r in roles %}<td>{% if key in perms[r] %}<b style="color:var(--ok)">{{ 'Pridelené' if r == 'recepcia' and key in ('stats','transfers','names') else 'Áno' }}</b>{% else %}<span class="muted">—</span>{% endif %}</td>{% endfor %}</tr>{% endfor %}
+    </tbody>
+  </table></div>
+</section>
+{% endblock %}

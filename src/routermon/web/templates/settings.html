@@ -1,0 +1,105 @@
+{% extends "base.html" %}
+{% block title %}Nastavenia · Router Monitor{% endblock %}
+{% block content %}
+<div class="row"><div><div class="small muted"><a href="/">Prehľad</a> › Správa</div><h1>Routery, e-mail, server a API</h1></div></div>
+<div class="card flush"><div class="tabs">
+  {% for k, l in [('routers','Routery'),('email','E-mail (SMTP SSL)'),('server','Server a certifikát'),('api','API a RSS')] %}<a href="/admin/settings?s={{ k }}" class="{{ 'on' if s == k }}">{{ l }}</a>{% endfor %}
+</div></div>
+
+{% if s == 'routers' %}
+<section class="card flush"><div class="hd">Routery (ePACS instancie)</div>
+  <div class="tbl"><table><thead><tr><th>AET</th><th>Adresa</th><th>Login</th><th>Stav</th><th>Posledný zber</th></tr></thead><tbody>
+  {% for r in routers %}<tr><td class="mono"><b>{{ r.aet }}</b></td><td class="mono">{{ r.base_url }}</td><td>{{ r.username }} · ••••••••</td>
+    <td>{% if not r.enabled %}<span class="badge b-warn">Vypnutý</span>{% elif r.last_error %}<span class="badge b-err">Chyba</span> <span class="small muted">{{ r.last_error }}</span>{% elif r.last_ok_at %}<span class="badge b-ok">V poriadku</span>{% else %}<span class="badge b-warn">Čaká na zber</span>{% endif %}</td><td class="muted">{{ r.last_ok_at or '—' }}</td></tr>
+  <tr><td colspan="5" style="padding:0"><details class="edit"><summary>Upraviť {{ r.aet }}</summary>
+    <form method="post" action="/admin/routers/save" class="stack" style="padding:8px 0 14px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ r.id }}">
+      <div class="fields"><label class="f">AET<input type="text" name="aet" value="{{ r.aet }}" class="mono"></label><label class="f" style="flex:2 1 320px">Adresa webu routera<input type="text" name="base_url" value="{{ r.base_url }}" class="mono"></label>
+        <label class="f">Popis<input type="text" name="label" value="{{ r.label }}"></label></div>
+      <div class="fields"><label class="f">Login (len na čítanie)<input type="text" name="username" value="{{ r.username }}" autocomplete="off"></label><label class="f">Nové heslo (prázdne = bez zmeny)<input type="password" name="password" autocomplete="new-password"></label>
+        <label class="f" style="flex:0 1 160px">Interval zberu (min)<input type="number" name="interval_min" value="{{ r.interval_min }}" min="1"></label><label class="f" style="flex:0 1 180px">Zaseknutie po (hodinách)<input type="text" name="stuck_hours" value="{{ r.stuck_hours }}"></label></div>
+      <label class="c"><input type="checkbox" name="enabled" {{ 'checked' if r.enabled }}> Zber zapnutý</label>
+      <div class="row"><button class="btn pri sm" type="submit">Uložiť</button></div></form>
+    <div class="row" style="padding-bottom:12px">
+      <form method="post" action="/admin/routers/{{ r.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Otestovať pripojenie</button></form>
+      <form method="post" action="/admin/routers/{{ r.id }}/collect"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Spustiť zber teraz</button></form>
+      <form method="post" action="/admin/routers/{{ r.id }}/delete" onsubmit="return confirm('Odstrániť router aj s uloženými údajmi?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" type="submit">Odstrániť</button></form></div>
+  </details></td></tr>{% endfor %}</tbody></table></div></section>
+<section class="card"><h2 style="margin-bottom:10px">Pridať router</h2>
+  <form method="post" action="/admin/routers/save" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields"><label class="f">AET<input type="text" name="aet" class="mono" placeholder="napr. router-d" required></label><label class="f" style="flex:2 1 320px">Adresa webu routera<input type="text" name="base_url" class="mono" placeholder="http://10.0.0.x/…/index.html" required></label>
+      <label class="f">Popis<input type="text" name="label"></label></div>
+    <div class="fields"><label class="f">Login (účet len na čítanie)<input type="text" name="username" autocomplete="off"></label><label class="f">Heslo<input type="password" name="password" autocomplete="new-password"></label>
+      <label class="f" style="flex:0 1 160px">Interval zberu (min)<input type="number" name="interval_min" value="2" min="1"></label><label class="f" style="flex:0 1 180px">Zaseknutie po (hodinách)<input type="text" name="stuck_hours" value="4"></label></div>
+    <label class="c"><input type="checkbox" name="enabled" checked> Zber zapnutý</label>
+    <div><button class="btn pri" type="submit">Pridať router</button></div></form></section>
+
+{% elif s == 'email' %}
+<section class="card"><h2 style="margin-bottom:10px">E-mailové notifikácie (SMTP, SSL)</h2>
+  {% if smtp_err %}<div class="note err" style="margin-bottom:10px">Posledná chyba odosielania: {{ smtp_err }}</div>{% endif %}
+  <form method="post" action="/admin/email/save" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields"><label class="f" style="flex:2 1 260px">SMTP server<input type="text" name="host" value="{{ smtp.host }}" class="mono" placeholder="smtp.example.local"></label>
+      <label class="f" style="flex:0 1 110px">Port<input type="number" name="port" value="{{ smtp.port }}"></label>
+      <label class="f" style="flex:1 1 200px">Zabezpečenie<select name="security"><option value="ssl" {{ 'selected' if smtp.security == 'ssl' }}>SSL/TLS (implicitné, port 465)</option><option value="starttls" {{ 'selected' if smtp.security == 'starttls' }}>STARTTLS (port 587)</option></select></label>
+      <label class="f">Používateľ<input type="text" name="user" value="{{ smtp.user }}" autocomplete="off"></label>
+      <label class="f">Heslo {{ '(uložené, prázdne = bez zmeny)' if smtp.has_password }}<input type="password" name="password" autocomplete="new-password"></label></div>
+    <div class="fields"><label class="f" style="flex:1 1 280px">Odosielateľ (From)<input type="text" name="sender" value="{{ smtp.sender }}" placeholder="Router Monitor &lt;monitor@example.local&gt;"></label>
+      <label class="f" style="flex:2 1 340px">Príjemcovia (oddelené čiarkou)<input type="text" name="recipients" value="{{ smtp.recipients_txt }}"></label></div>
+    <div class="split" style="gap:24px"><div style="flex:1 1 260px"><div class="small muted"><b>SÚHRN</b></div>
+        <label class="c"><input type="checkbox" name="daily" {{ 'checked' if smtp.daily }}> Denný súhrn o <input type="time" name="daily_time" value="{{ smtp.daily_time }}" style="width:110px"></label>
+        <label class="c"><input type="checkbox" name="weekly" {{ 'checked' if smtp.weekly }}> Týždenný súhrn,
+          <select name="weekly_day" style="width:auto">{% for d in weekdays %}<option value="{{ loop.index0 }}" {{ 'selected' if smtp.weekly_day == loop.index0 }}>{{ d }}</option>{% endfor %}</select> o <input type="time" name="weekly_time" value="{{ smtp.weekly_time }}" style="width:110px"></label>
+        <label class="c"><input type="checkbox" name="monthly" {{ 'checked' if smtp.monthly }}> Mesačný súhrn, 1. v mesiaci</label></div>
+      <div style="flex:1 1 260px"><div class="small muted"><b>OKAMŽITÉ UPOZORNENIA</b></div>
+        <label class="c"><input type="checkbox" name="alert_stuck" {{ 'checked' if smtp.alert_stuck }}> Zásielka čaká dlhšie ako limit routera</label>
+        <label class="c"><input type="checkbox" name="alert_down" {{ 'checked' if smtp.alert_down }}> Router alebo prihlásenie nedostupné</label>
+        <label class="c">Opakovať každých <input type="number" name="repeat_hours" value="{{ smtp.repeat_hours }}" min="1" style="width:80px"> hodín</label></div></div>
+    <div class="small muted">E-maily neobsahujú mená pacientov.</div>
+    <div class="row"><button class="btn pri" type="submit">Uložiť nastavenia</button></div></form>
+  <form method="post" action="/admin/email/test" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Odoslať testovací e-mail</button></form></section>
+
+{% elif s == 'server' %}
+<section class="card"><h2 style="margin-bottom:10px">Server</h2>
+  <form method="post" action="/admin/server/save" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields"><label class="f">Adresa počúvania<input type="text" name="bind" value="{{ cfg.bind }}" class="mono"></label><label class="f" style="flex:0 1 130px">Port (HTTPS)<input type="number" name="port" value="{{ cfg.port }}" class="mono"></label>
+      <label class="f" style="flex:2 1 280px">Názov servera (hostname)<input type="text" name="hostname" value="{{ cfg.hostname }}" class="mono"></label></div>
+    <div class="note info">Adresa <b>0.0.0.0</b> znamená všetky sieťové rozhrania, aplikácia je teda dostupná aj z iných počítačov. Pri zmene portu uprav aj pravidlo Windows Firewall (<span class="mono">installer\set-port.ps1</span>).</div>
+    <div class="row"><button class="btn pri" type="submit">Uložiť</button></div></form>
+  <form method="post" action="/admin/server/restart" style="margin-top:10px" onsubmit="return confirm('Reštartovať službu?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Reštartovať službu</button></form></section>
+<section class="card"><h2 style="margin-bottom:10px">HTTPS certifikát</h2>
+  {% if cert %}<div class="note {{ 'warn' if cert.self_signed or cert.days_left < 30 else 'ok' }}" style="margin-bottom:10px">
+    <b>{{ 'Vlastnoručne podpísaný' if cert.self_signed else 'Vlastný certifikát' }}</b> · platí do {{ cert.not_after }} (zostáva {{ cert.days_left }} dní)<br>
+    <span class="small">Subjekt: {{ cert.subject }} · Vydavateľ: {{ cert.issuer }}<br>Mená: {{ cert.sans|join(', ') }}<br>Odtlačok SHA-256: <span class="mono">{{ cert.fingerprint }}</span></span></div>{% endif %}
+  <form method="post" action="/admin/cert/upload" enctype="multipart/form-data" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields"><label class="f" style="flex:1 1 280px">Certifikát (.pfx/.p12 alebo .crt/.pem, môže obsahovať reťaz)<input type="file" name="cert_file" required></label>
+      <label class="f" style="flex:1 1 280px">Súkromný kľúč (.key/.pem, ak nie je v .pfx)<input type="file" name="key_file"></label>
+      <label class="f" style="flex:1 1 200px">Heslo k .pfx alebo kľúču<input type="password" name="password" autocomplete="new-password"></label></div>
+    <div class="small muted">Pred zapnutím sa overí platnosť a či kľúč patrí k certifikátu. Pôvodný certifikát sa zálohuje. Po nahraní sa služba automaticky reštartuje.</div>
+    <div class="row"><button class="btn pri" type="submit">Nahrať a použiť</button></div></form>
+  <form method="post" action="/admin/cert/revert" style="margin-top:10px" onsubmit="return confirm('Vrátiť vlastnoručne podpísaný certifikát?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Vrátiť vlastnoručne podpísaný</button></form></section>
+
+{% else %}
+{% if new_token %}<div class="note warn"><b>Nový token (zobrazí sa len raz):</b><br><span class="mono" style="word-break:break-all">{{ new_token }}</span></div>{% endif %}
+<div class="split">
+<section class="card" style="flex:3 1 560px;display:flex;flex-direction:column;gap:10px"><h2>API (JSON)</h2>
+  <div class="small">Prístup cez hlavičku <span class="mono">Authorization: Bearer &lt;token&gt;</span>. Token dedí oprávnenia svojej roly (marketing nikdy nedostane mená pacientov).</div>
+  <pre class="code">GET /api/v1/me
+GET /api/v1/routers
+GET /api/v1/routers/{aet}/stats?p=today|7d|30d|year
+GET /api/v1/routers/{aet}/transfers?dir=recv|sent&amp;p=7d&amp;page=1
+GET /api/v1/routers/{aet}/forward-cache
+GET /api/v1/alerts</pre></section>
+<section class="card" style="flex:2 1 380px;display:flex;flex-direction:column;gap:10px"><h2>RSS</h2>
+  <div class="small">Kanály pre čítačky a monitoring. Odkaz obsahuje token, neobsahujú mená pacientov.</div>
+  <pre class="code">/rss/alerts.xml?token=…
+/rss/summary.xml?token=…
+/rss/router/{aet}.xml?token=…</pre></section></div>
+<section class="card flush"><div class="hd">Tokeny</div>
+  <div class="tbl"><table><thead><tr><th>Názov</th><th>Rola</th><th>Vytvorený</th><th>Naposledy použitý</th><th></th></tr></thead><tbody>
+  {% for t in tokens %}<tr><td>{{ t.name }}</td><td>{{ role_labels[t.role] }}</td><td>{{ t.created_at }}</td><td class="muted">{{ t.last_used or '—' }}</td>
+    <td>{% if t.revoked %}<span class="badge b-warn">Zrušený</span>{% else %}<form method="post" action="/admin/tokens/{{ t.id }}/revoke"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" type="submit">Zrušiť</button></form>{% endif %}</td></tr>
+  {% else %}<tr><td colspan="5" class="muted">Zatiaľ žiadne tokeny.</td></tr>{% endfor %}</tbody></table></div>
+  <form method="post" action="/admin/tokens/create" class="fields" style="padding:14px 18px;align-items:flex-end"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <label class="f">Názov<input type="text" name="name" required></label><label class="f" style="flex:0 1 200px">Rola<select name="role">{% for r in token_roles %}<option value="{{ r }}">{{ role_labels[r] }}</option>{% endfor %}</select></label>
+    <button class="btn pri" type="submit">Vytvoriť token</button></form></section>
+{% endif %}
+{% endblock %}

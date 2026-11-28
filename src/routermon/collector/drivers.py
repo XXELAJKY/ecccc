@@ -1,0 +1,189 @@
+"""Ovládače na čítanie routera. Všetky sú výhradne na čítanie: nič nemažú ani neodosielajú znova."""
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from ..config import Config
+
+
+@dataclass
+class Snapshot:
+    grids: dict = field(default_factory=dict)  # history/received/sent -> {"headers": [...], "rows": [[...]]}
+    fwcache: dict | None = None  # {"headers": [...], "rows": [[...]]}
+    fw_items: dict = field(default_factory=dict)  # dest -> {"headers": [...], "rows": [[...]]}
+    log_text: str = ""
+
+
+class DriverError(RuntimeError):
+    pass
+
+
+# JavaScript spustený v stránke routera. Hľadá viditeľné tabuľky SmartClient (table.listTable),
+# páruje ich s hlavičkami a prejde posúvanie, aby sa načítali aj riadky mimo okna.
+EXTRACT_JS = r"""
+async () => {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const txt = e => (e.innerText || '').replace(/ /g, ' ').trim();
+  const visible = e => e && e.offsetParent !== null && e.getBoundingClientRect().width > 0;
+  const tables = [...document.querySelectorAll('table.listTable')].filter(visible);
+  const out = [];
+  for (const t of tables) {
+    let heads = [];
+    let el = t;
+    for (let i = 0; i < 14 && el; i++) {
+      el = el.parentElement;
+      if (!el) break;
+      const hb = [...el.querySelectorAll('.headerButton, .headerButtonSelected, .headerButtonOver')].filter(visible);
+      if (hb.length) { heads = hb.map(txt); break; }
+    }
+    let sc = t.parentElement;
+    while (sc && !(sc.scrollHeight > sc.clientHeight + 2 && /(auto|scroll)/.test(getComputedStyle(sc).overflowY))) sc = sc.parentElement;
+    const seen = new Set();
+    const rows = [];
+    const grab = () => {
+      let added = 0;
+      for (const tr of t.rows) {
+        const tds = [...tr.cells];
+        if (!tds.length || tds.every(td => td.className === 'recordEditorCell')) continue;
+        const cells = tds.map(txt);
+        const key = cells.join('\u0001');
+        if (!seen.has(key)) { seen.add(key); rows.push(cells); added++; }
+      }
+      return added;
+    };
+    grab();
+    if (sc) {
+      let guard = 0;
+      while (guard++ < 400) {
+        const before = sc.scrollTop;
+        sc.scrollTop = before + Math.max(50, sc.clientHeight * 0.8);
+        await sleep(120);
+        const added = grab();
+        if (sc.scrollTop === before && added === 0) break;
+      }
+      sc.scrollTop = 0;
+    }
+    out.push({headers: heads, rows});
+  }
+  return out;
+}
+"""
+
+
+class FixtureDriver:
+    """Načíta snímku z JSON súboru (vývoj a testy, bez routera)."""
+
+    def __init__(self, path: str):
+        self.path = Path(path)
+
+    def fetch(self, router: dict, password: str) -> Snapshot:
+        if not self.path.exists():
+            raise DriverError(f"Fixture {self.path} neexistuje")
+        d = json.loads(self.path.read_text(encoding="utf-8"))
+        return Snapshot(grids=d.get("grids", {}), fwcache=d.get("fwcache"), fw_items=d.get("fw_items", {}),
+                        log_text=d.get("log_text", ""))
+
+    def check_login(self, router: dict, password: str) -> str:
+        return "Fixture: pripojenie nie je potrebné"
+
+
+class PlaywrightDriver:
+    """Prihlási sa do webu routera v headless Chromium a prečíta tabuľky zobrazené na stránke."""
+
+    TAB_HISTORY = "History of transfers"
+    TAB_FW = "Forward Cache"
+    TAB_LOG = "Log Files"
+
+    def __init__(self, cfg: Config, timeout_ms: int = 45000):
+        self.cfg = cfg
+        self.timeout_ms = timeout_ms
+
+    def _launch(self):
+        from playwright.sync_api import sync_playwright  # import až pri použití
+
+        if self.cfg.browsers_path:
+            import os
+            os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", self.cfg.browsers_path)
+        pw = sync_playwright().start()
+        browser = pw.chromium.launch(headless=True)
+        ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 1700, "height": 1100})
+        page = ctx.new_page()
+        page.set_default_timeout(self.timeout_ms)
+        return pw, browser, page
+
+    def _login(self, page, router: dict, password: str) -> None:
+        page.goto(router["base_url"], wait_until="domcontentloaded")
+        page.wait_for_selector("input[type=password]")
+        page.locator("input[type=text]").first.fill(router["username"])
+        page.fill("input[type=password]", password)
+        btn = page.get_by_role("button", name="Login")
+        if btn.count():
+            btn.first.click()
+        else:
+            page.keyboard.press("Enter")
+        try:
+            page.get_by_text(self.TAB_HISTORY, exact=True).first.wait_for()
+        except Exception as e:
+            raise DriverError("Prihlásenie zlyhalo alebo sa stránka nenačítala (skontroluj login a adresu).") from e
+
+    def _open_tab(self, page, label: str) -> None:
+        page.get_by_text(label, exact=True).first.click()
+        try:
+            page.wait_for_load_state("networkidle", timeout=8000)
+        except Exception:
+            pass
+        page.wait_for_timeout(900)
+
+    def check_login(self, router: dict, password: str) -> str:
+        pw, browser, page = self._launch()
+        try:
+            self._login(page, router, password)
+            return "Prihlásenie je v poriadku"
+        finally:
+            browser.close()
+            pw.stop()
+
+    def fetch(self, router: dict, password: str) -> Snapshot:
+        pw, browser, page = self._launch()
+        snap = Snapshot()
+        try:
+            self._login(page, router, password)
+            from .parse import classify_grids
+
+            self._open_tab(page, self.TAB_HISTORY)
+            snap.grids = classify_grids(page.evaluate(EXTRACT_JS))
+
+            self._open_tab(page, self.TAB_FW)
+            grids = page.evaluate(EXTRACT_JS)
+            dest_grid = next((g for g in grids if any("destination" == h.strip().lower() for h in g["headers"])), None)
+            snap.fwcache = dest_grid
+            if dest_grid:
+                hs = [h.strip().lower() for h in dest_grid["headers"]]
+                di = hs.index("destination")
+                for row in dest_grid["rows"]:
+                    dest = row[di] if di < len(row) else ""
+                    if not dest:
+                        continue
+                    page.get_by_text(dest, exact=True).first.click()  # výber riadku, nič sa nemení
+                    page.wait_for_timeout(900)
+                    items = page.evaluate(EXTRACT_JS)
+                    study = next((g for g in items if any("send attempts" == h.strip().lower() for h in g["headers"])), None)
+                    if study:
+                        snap.fw_items[dest] = study
+
+            self._open_tab(page, self.TAB_LOG)
+            snap.log_text = page.evaluate("() => document.body.innerText")
+            return snap
+        finally:
+            browser.close()
+            pw.stop()
+
+
+def make_driver(cfg: Config):
+    if cfg.driver == "fixture":
+        return FixtureDriver(cfg.fixture_path)
+    if cfg.driver == "playwright":
+        return PlaywrightDriver(cfg)
+    raise DriverError(f"Neznámy ovládač: {cfg.driver}")

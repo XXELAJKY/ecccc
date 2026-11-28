@@ -1,0 +1,131 @@
+# Spolocne funkcie instalatora. Kompatibilne s Windows PowerShell 5.1 aj PowerShell 7.
+$ErrorActionPreference = 'Stop'
+[Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
+
+$script:LogFile = Join-Path $env:TEMP 'routermon-install.log'
+$script:TaskName = 'RouterMonitor'
+$script:FwRule = 'Router Monitor (HTTPS)'
+
+function Write-Log([string]$Msg, [string]$Level = 'INFO') {
+    $line = '{0} [{1}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Level, $Msg
+    Add-Content -Path $script:LogFile -Value $line -Encoding UTF8
+    $color = switch ($Level) { 'ERROR' { 'Red' } 'WARN' { 'Yellow' } 'OK' { 'Green' } default { 'Gray' } }
+    Write-Host $line -ForegroundColor $color
+}
+
+function Assert-Admin {
+    $id = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if (-not (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+        throw 'Spustite skript ako spravca (install.cmd si prava vyziada sam).'
+    }
+}
+
+function Test-PortFree([int]$Port) {
+    $l = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue
+    return -not $l
+}
+
+function Get-PortOwner([int]$Port) {
+    $l = Get-NetTCPConnection -State Listen -LocalPort $Port -ErrorAction SilentlyContinue | Select-Object -First 1
+    if ($l) { $p = Get-Process -Id $l.OwningProcess -ErrorAction SilentlyContinue; if ($p) { return "$($p.ProcessName) (PID $($p.Id))" } }
+    return 'nezname'
+}
+
+function Find-Python {
+    # Hlada Python >= 3.11 (py launcher, PATH, standardne umiestnenia).
+    $cands = @()
+    $py = Get-Command py.exe -ErrorAction SilentlyContinue
+    if ($py) {
+        foreach ($v in '3.13', '3.12', '3.11') {
+            $p = & $py.Source "-$v" -c 'import sys;print(sys.executable)' 2>$null
+            if ($LASTEXITCODE -eq 0 -and $p) { $cands += $p.Trim() }
+        }
+    }
+    foreach ($n in 'python.exe') { $c = Get-Command $n -ErrorAction SilentlyContinue; if ($c) { $cands += $c.Source } }
+    foreach ($d in 'C:\Program Files\Python313', 'C:\Program Files\Python312', 'C:\Program Files\Python311') {
+        if (Test-Path "$d\python.exe") { $cands += "$d\python.exe" }
+    }
+    foreach ($c in ($cands | Select-Object -Unique)) {
+        if ($c -like '*WindowsApps*') { continue }   # zastupny odkaz na Microsoft Store
+        $ok = & $c -c 'import sys;print(1 if sys.version_info>=(3,11) else 0)' 2>$null
+        if ($LASTEXITCODE -eq 0 -and "$ok".Trim() -eq '1') { return $c }
+    }
+    return $null
+}
+
+function Install-Python([string]$Version = '3.12.8') {
+    $url = "https://www.python.org/ftp/python/$Version/python-$Version-amd64.exe"
+    $exe = Join-Path $env:TEMP "python-$Version-amd64.exe"
+    Write-Log "Python nenajdeny, stahujem $url"
+    Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
+    Write-Log 'Instalujem Python (tichy rezim, pre vsetkych pouzivatelov)'
+    $p = Start-Process -FilePath $exe -ArgumentList '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_launcher=1' -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw "Instalacia Pythonu zlyhala (kod $($p.ExitCode))" }
+    Remove-Item $exe -Force -ErrorAction SilentlyContinue
+    $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+}
+
+function Invoke-Checked([string]$Exe, [string[]]$Args2, [string]$What) {
+    Write-Log "$What"
+    $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'   # PS 5.1: stderr z pip nesmie ukoncit skript
+    try { & $Exe @Args2 2>&1 | ForEach-Object { Add-Content -Path $script:LogFile -Value "    $_" -Encoding UTF8 } }
+    finally { $ErrorActionPreference = $prev }
+    if ($LASTEXITCODE -ne 0) { throw "$What zlyhalo (kod $LASTEXITCODE). Detail: $script:LogFile" }
+}
+
+function Set-DataAcl([string]$Dir) {
+    # Iba SYSTEM a Administrators; ostatni nemaju pristup k heslam, kluclom ani databaze.
+    & icacls.exe $Dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    if ($LASTEXITCODE -ne 0) { Write-Log 'Nastavenie ACL na datovy adresar zlyhalo' 'WARN' }
+}
+
+function Set-FirewallRule([int]$Port) {
+    Get-NetFirewallRule -DisplayName $script:FwRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
+    # Profil Any (Domain, Private, Public) a ziadne obmedzenie vzdialenej adresy => pristup z celej siete.
+    New-NetFirewallRule -DisplayName $script:FwRule -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port `
+        -Profile Any -RemoteAddress Any -Description 'Pristup k webovemu rozhraniu Router Monitor' | Out-Null
+    Write-Log "Firewall: povoleny prichodzi TCP $Port pre vsetky profily a siete" 'OK'
+}
+
+function Wait-Health([int]$Port, [int]$TimeoutSec = 60) {
+    # Samopodpisany certifikat: povolime ho iba pre tuto lokalnu kontrolu.
+    $core = $PSVersionTable.PSVersion.Major -ge 6
+    if (-not $core) {
+        Add-Type -TypeDefinition 'using System.Net;using System.Security.Cryptography.X509Certificates;public class TrustAll:ICertificatePolicy{public bool CheckValidationResult(ServicePoint s,X509Certificate c,WebRequest r,int p){return true;}}' -ErrorAction SilentlyContinue
+        [Net.ServicePointManager]::CertificatePolicy = New-Object TrustAll
+    }
+    $end = (Get-Date).AddSeconds($TimeoutSec)
+    while ((Get-Date) -lt $end) {
+        try {
+            if ($core) { $r = Invoke-WebRequest -Uri "https://127.0.0.1:$Port/healthz" -UseBasicParsing -TimeoutSec 5 -SkipCertificateCheck }
+            else { $r = Invoke-WebRequest -Uri "https://127.0.0.1:$Port/healthz" -UseBasicParsing -TimeoutSec 5 }
+            if ($r.StatusCode -eq 200) { return $true }
+        } catch { Start-Sleep -Seconds 2 }
+    }
+    return $false
+}
+
+function Register-RunTask([string]$RunCmd, [string]$Dir) {
+    Unregister-ScheduledTask -TaskName $script:TaskName -Confirm:$false -ErrorAction SilentlyContinue
+    $action = New-ScheduledTaskAction -Execute $RunCmd -WorkingDirectory $Dir
+    $trigger = New-ScheduledTaskTrigger -AtStartup
+    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
+        -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
+    Register-ScheduledTask -TaskName $script:TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $set `
+        -Description 'Router Monitor (supervisor + web + zber)' | Out-Null
+}
+
+function Stop-RunTask {
+    Stop-ScheduledTask -TaskName $script:TaskName -ErrorAction SilentlyContinue
+    Start-Sleep -Seconds 2
+    # Zostavajuce procesy z instalacneho adresara (supervisor/server).
+    Get-CimInstance Win32_Process -Filter "Name='python.exe'" -ErrorAction SilentlyContinue |
+        Where-Object { $_.CommandLine -match 'routermon' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+}
+
+function Read-InstallInfo([string]$InstallDir) {
+    $f = Join-Path $InstallDir 'install-info.json'
+    if (Test-Path $f) { return Get-Content $f -Raw | ConvertFrom-Json }
+    return $null
+}

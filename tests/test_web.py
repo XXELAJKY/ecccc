@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import io
+
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
+import datetime as dt
+
+from conftest import PW, csrf_of, make_client
+
+
+def test_login_required_and_failure(env):
+    app, _ = env
+    cl = make_client(app)
+    r = cl.get("/", follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/login")
+    bad = cl.post("/login", data={"username": "admin", "password": "zle"})
+    assert bad.status_code == 401
+    assert cl.get("/healthz").json()["status"] == "ok"
+
+
+def test_admin_pages_render(env):
+    app, _ = env
+    cl = make_client(app, "admin")
+    assert "Prijaté štúdie" in cl.get("/").text
+    for p in ("/?p=today", "/?p=30d", "/?p=year", "/routers/router-a", "/routers/router-a?tab=sent", "/routers/router-a?tab=fc", "/routers/router-a?tab=log",
+              "/admin/users", "/admin/settings?s=routers", "/admin/settings?s=email", "/admin/settings?s=server", "/admin/settings?s=api"):
+        r = cl.get(p)
+        assert r.status_code == 200, p
+    d = cl.get("/routers/router-a").text
+    assert "PACIENT-A Test" in d
+    assert "dest-1.example" in cl.get("/routers/router-a?tab=fc").text
+
+
+def test_roles_mask_names_and_scope(env):
+    app, _ = env
+    assert "PACIENT-A Test" in make_client(app, "lab").get("/routers/router-a").text
+    mk = make_client(app, "mkt").get("/routers/router-a").text
+    assert "PACIENT-A Test" not in mk and "skryté" in mk
+    rec = make_client(app, "rec")
+    t = rec.get("/routers/router-a").text
+    assert "PACIENT-A Test" in t and "PACIENT-C Test" in t and "PACIENT-B Test" not in t  # len pridelené pracovisko
+    assert rec.get("/routers/router-b").status_code == 404  # nepridelený router
+    assert "dest-1.example" not in rec.get("/routers/router-a?tab=fc").text  # fc sa nezobrazí, spadne na prijaté
+
+
+def test_forbidden_for_non_admin(env):
+    app, _ = env
+    for u in ("lab", "mkt", "eko", "rec"):
+        cl = make_client(app, u)
+        assert cl.get("/admin/users").status_code == 403, u
+        assert cl.get("/admin/settings").status_code == 403, u
+    assert "Zaseknuté" not in make_client(app, "mkt").get("/").text
+    assert "Prenesený objem" not in make_client(app, "mkt").get("/").text
+    assert "Prenesený objem" in make_client(app, "eko").get("/").text
+
+
+def test_csrf_required(env):
+    app, _ = env
+    cl = make_client(app, "admin")
+    r = cl.post("/admin/users/create", data={"csrf": "zly", "username": "x", "role": "admin", "password": "dlhe-heslo-123"})
+    assert r.status_code == 403
+    tok = csrf_of(cl, "/admin/users")
+    r = cl.post("/admin/users/create", data={"csrf": tok, "username": "newbie", "role": "laborant", "password": "dlhe-heslo-123"}, follow_redirects=False)
+    assert r.status_code == 303 and "msg=" in r.headers["location"]
+    weak = cl.post("/admin/users/create", data={"csrf": tok, "username": "weak", "role": "laborant", "password": "kratke"}, follow_redirects=False)
+    assert "err=" in weak.headers["location"]
+    assert make_client(app, None).post("/login", data={"username": "newbie", "password": "dlhe-heslo-123"}, follow_redirects=False).status_code == 303
+
+
+def test_api_tokens_and_permissions(env):
+    app, _ = env
+    cl = make_client(app, "admin")
+    tok = csrf_of(cl, "/admin/settings?s=api")
+    r = cl.post("/admin/tokens/create", data={"csrf": tok, "name": "monitoring", "role": "marketing"})
+    assert r.status_code == 200
+    import re
+    raw = re.search(r"rm_[\w\-]+", r.text).group(0)
+    anon = make_client(app)
+    h = {"Authorization": f"Bearer {raw}"}
+    assert anon.get("/api/v1/me", headers=h).json()["role"] == "marketing"
+    assert anon.get("/api/v1/routers", headers=h).status_code == 200
+    assert anon.get("/api/v1/routers/router-a/forward-cache", headers=h).status_code == 403
+    tr = anon.get("/api/v1/routers/router-a/transfers?dir=recv", headers=h).json()
+    assert tr["total"] == 3 and all(x["patient"] is None for x in tr["rows"])
+    st = anon.get("/api/v1/routers/router-a/stats?p=7d", headers=h).json()
+    assert st["received"] == 3 and "volume" not in st  # marketing nevidí objemy
+    assert anon.get("/api/v1/me").status_code == 401
+    assert anon.get("/api/v1/me", headers={"Authorization": "Bearer rm_nope"}).status_code == 401
+
+
+def test_rss_and_alerts_api(env):
+    app, _ = env
+    cl = make_client(app, "lab")
+    assert cl.get("/api/v1/alerts").json()[0]["aet"] == "router-a"
+    x = cl.get("/rss/alerts.xml")
+    assert x.status_code == 200 and "<rss" in x.text and "dest-1.example" in x.text
+    assert "application/rss+xml" in x.headers["content-type"]
+    assert make_client(app).get("/rss/alerts.xml").status_code == 401
+
+
+def _cert_files():
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "monitor.example.local")])
+    now = dt.datetime.now(dt.timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(5)
+            .not_valid_before(now - dt.timedelta(days=1)).not_valid_after(now + dt.timedelta(days=90)).sign(key, hashes.SHA256()))
+    return cert.public_bytes(serialization.Encoding.PEM), key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+
+
+def test_cert_upload_via_admin_triggers_restart(env):
+    app, restarts = env
+    cl = make_client(app, "admin")
+    tok = csrf_of(cl, "/admin/settings?s=server")
+    crt, key = _cert_files()
+    r = cl.post("/admin/cert/upload", data={"csrf": tok}, files={"cert_file": ("c.pem", io.BytesIO(crt)), "key_file": ("k.pem", io.BytesIO(key))}, follow_redirects=False)
+    assert r.status_code == 303 and "msg=" in r.headers["location"] and restarts == [1]
+    bad = cl.post("/admin/cert/upload", data={"csrf": tok}, files={"cert_file": ("c.pem", io.BytesIO(crt)), "key_file": ("k.pem", io.BytesIO(b"nie je kluc"))}, follow_redirects=False)
+    assert "err=" in bad.headers["location"] and restarts == [1]
+    page = cl.get("/admin/settings?s=server").text
+    assert "monitor.example.local" in page and "zostáva 8" in page
+
+
+def test_router_save_encrypts_password(env):
+    app, _ = env
+    cl = make_client(app, "admin")
+    tok = csrf_of(cl, "/admin/settings?s=routers")
+    r = cl.post("/admin/routers/save", data={"csrf": tok, "aet": "router-z", "base_url": "http://10.0.0.99/x", "username": "reader", "password": "supertajne", "interval_min": "2", "stuck_hours": "4", "enabled": "on"}, follow_redirects=False)
+    assert r.status_code == 303 and "msg=" in r.headers["location"]
+    with app.state.db.connect() as c:
+        enc = c.execute("SELECT password_enc FROM routers WHERE aet='router-z'").fetchone()[0]
+    assert enc and "supertajne" not in enc and app.state.vault.decrypt(enc) == "supertajne"
+    assert "supertajne" not in cl.get("/admin/settings?s=routers").text

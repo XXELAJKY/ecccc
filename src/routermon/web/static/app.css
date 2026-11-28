@@ -1,0 +1,58 @@
+/* Vzhľad "Via": navy hlavička, tyrkysový akcent, biele karty na svetlosivom pozadí. */
+:root{--navy:#0E2A47;--accent:#087F91;--accent-dark:#0B5563;--accent-soft:#E3F3F6;--accent-line:#9FD3DC;--text:#14202E;--text2:#24364A;--muted:#5B6B7D;--line:#DDE3EA;--line-soft:#EDEDED;--input:#C9D3DE;--bg:#F4F6F9;--pane:#F8FAFC;--ok:#107C10;--ok-soft:#F1FAF1;--warn:#8A5A00;--warn-soft:#FFF8E6;--err:#A4262C;--err-soft:#FDF3F4;--yellow:#FFF4CE;--yellow-ink:#5C4400;--mono:"Cascadia Mono",Consolas,ui-monospace,monospace}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/20px "Segoe UI Variable Text","Segoe UI",system-ui,sans-serif}
+a{color:var(--accent);text-decoration:none}a:hover{text-decoration:underline}
+h1{margin:0;font-size:20px;line-height:26px;font-weight:600;color:var(--navy)}h2{margin:0;font-size:15px;font-weight:600}
+.mono{font-family:var(--mono)}.muted{color:var(--muted)}.small{font-size:12px}
+.shell{min-height:100vh;display:flex;flex-direction:column}
+.hdr{background:var(--navy);min-height:60px;display:flex;align-items:center;flex-wrap:wrap;gap:14px;padding:0 18px;color:#fff}
+.logo{position:relative;width:30px;height:30px;flex:none}.logo i{position:absolute;border-radius:50%}
+.logo .r{left:4px;top:4px;width:14px;height:14px;border:4px solid #fff}.logo .c{left:10px;top:10px;width:10px;height:10px;background:#0A9BB0}.logo .p{left:21px;top:2px;width:6px;height:6px;background:#E6007E}
+.brand b{display:block;font-size:16px;line-height:20px}.brand span{font-size:12px;color:#B8C7D9}
+.pill-h{margin-left:18px;background:rgba(255,255,255,.1);border-radius:999px;padding:4px 12px;font-size:12px;display:flex;gap:8px;align-items:center}
+.pill-h i{width:8px;height:8px;border-radius:50%;background:#F4B942}
+.who{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:13px;color:#B8C7D9}
+.who button{background:transparent;border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:6px;min-height:30px;padding:0 12px;cursor:pointer}
+.body{flex:1;display:flex;flex-wrap:wrap;align-items:stretch}
+.nav{flex:1 1 232px;max-width:260px;background:#fff;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:4px}
+.nav a{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border-radius:8px;color:var(--text)}
+.nav a:hover{background:var(--pane);text-decoration:none}.nav a.on{background:var(--accent-soft);color:var(--accent-dark);font-weight:600}
+.nav .lab{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;padding:14px 12px 4px}
+.dot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--ok)}.dot.bad{background:var(--warn)}
+.main{flex:999 1 560px;min-width:0;padding:20px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.grow{margin-left:auto}
+.card{background:#fff;border:1px solid var(--line);border-radius:8px;padding:16px 18px}
+.card.flush{padding:0;overflow:hidden}.card .hd{padding:14px 18px;font-weight:600;font-size:15px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.split{display:flex;flex-wrap:wrap;gap:14px;align-items:stretch}.split>*{min-width:0}
+.kpi .l{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;text-transform:uppercase}.kpi .v{font-size:28px;line-height:36px;font-weight:600}
+.kpi.bad .v{color:var(--err)}
+.badge{display:inline-block;font-size:11px;font-weight:600;padding:2px 8px;border-radius:8px;border:1px solid var(--line)}
+.b-ok{color:var(--ok);background:var(--ok-soft);border-color:var(--ok)}.b-warn{color:var(--warn);background:var(--warn-soft);border-color:var(--warn)}
+.b-err{color:var(--err);background:var(--err-soft);border-color:var(--err)}.b-acc{color:var(--accent-dark);background:var(--accent-soft);border-color:var(--accent-line)}.b-demo{background:var(--yellow);color:var(--yellow-ink);border-color:var(--yellow)}
+.btn{min-height:36px;padding:0 16px;border:1px solid var(--input);border-radius:6px;background:#fff;color:var(--text);font:inherit;cursor:pointer;display:inline-flex;align-items:center}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}.btn.sm{min-height:30px;padding:0 12px;font-size:13px}.btn.danger{color:var(--err);border-color:var(--err)}
+.seg a,.seg button{display:inline-flex;align-items:center;min-height:30px;padding:0 14px;border:1px solid var(--input);border-radius:6px;background:#fff;color:var(--text);font-size:13px;margin-left:6px}
+.seg a.on{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-dark);font-weight:600}.seg a:hover{text-decoration:none}
+.tabs{display:flex;flex-wrap:wrap;gap:4px;padding:8px 12px 0;border-bottom:1px solid var(--line);background:var(--pane)}
+.tabs a{min-height:36px;display:flex;align-items:center;padding:0 16px;border-bottom:2px solid transparent;color:var(--muted)}.tabs a.on{border-color:var(--accent);color:var(--accent-dark);font-weight:600}.tabs a:hover{text-decoration:none}
+.tbl{overflow-x:auto}.tbl table{border-collapse:collapse;width:100%;min-width:760px;font-size:13px}
+.tbl th{text-align:left;padding:8px 12px;background:var(--pane);border-top:1px solid var(--line);border-bottom:1px solid var(--line);font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.tbl td{padding:9px 12px;border-bottom:1px solid var(--line-soft);vertical-align:middle}.tbl tr:hover td{background:#F7F7F7}
+.masked{color:var(--muted);font-style:italic}
+.note{border:1px solid;border-radius:8px;padding:10px 12px;font-size:13px}.note.err{background:var(--err-soft);border-color:var(--err)}.note.warn{background:var(--warn-soft);border-color:var(--warn)}.note.ok{background:var(--ok-soft);border-color:var(--ok)}.note.info{background:var(--accent-soft);border-color:var(--accent-line);color:var(--accent-dark)}
+.bars{display:flex;align-items:flex-end;gap:6px;height:176px;border-bottom:1px solid var(--line)}.bars .g{flex:1;min-width:0;display:flex;align-items:flex-end;justify-content:center;gap:2px;height:176px}
+.bars .g i{display:block;width:40%;max-width:22px;border-radius:3px 3px 0 0}.in{background:var(--accent)}.out{background:#E3A53B}
+.blabels{display:flex;gap:6px;margin-top:6px}.blabels span{flex:1;min-width:0;text-align:center;font-size:12px;color:var(--muted)}
+.hbar{display:flex;align-items:center;gap:10px;min-height:30px}.hbar .t{flex:0 0 150px;font-family:var(--mono);font-size:13px;overflow:hidden;text-overflow:ellipsis}.hbar .b{flex:1;background:#EDF1F5;border-radius:3px;height:10px}.hbar .b i{display:block;height:10px;background:var(--accent);border-radius:3px}
+form.stack{display:flex;flex-direction:column;gap:12px}.fields{display:flex;flex-wrap:wrap;gap:12px}
+label.f{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
+input[type=text],input[type=password],input[type=number],input[type=email],input[type=time],select,textarea{min-height:36px;width:100%;padding:0 10px;border:1px solid var(--input);border-radius:6px;background:#fff;font:14px "Segoe UI",system-ui,sans-serif;color:var(--text)}
+input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+label.c{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px}input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
+details.edit{border-top:1px solid var(--line-soft);padding:8px 18px}details.edit summary{cursor:pointer;color:var(--accent);min-height:30px;display:flex;align-items:center}
+pre.code{background:var(--navy);color:#E6EDF5;border-radius:8px;padding:12px 14px;font:12px/18px var(--mono);overflow-x:auto;margin:0}
+.foot{min-height:26px;background:#fff;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:20px;align-items:center;padding:4px 12px;font-size:12px;color:var(--muted)}
+.login{max-width:380px;margin:12vh auto;display:flex;flex-direction:column;gap:14px}
+@media (max-width:900px){.grid4{grid-template-columns:repeat(2,minmax(0,1fr))}.grid3{grid-template-columns:1fr}.nav{max-width:none}}

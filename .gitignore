@@ -1,0 +1,29 @@
+# Lokálna konfigurácia a tajomstvá: nikdy do repozitára
+config.json
+config.local.json
+.env
+*.pfx
+*.p12
+*.key
+*.pem
+*.crt
+secret.key
+data/
+logs/
+*.db
+*.db-wal
+*.db-shm
+initial-admin-password.txt
+denylist.local.txt
+.denylist.local
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+browsers/
