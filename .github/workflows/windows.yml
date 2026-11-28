@@ -55,7 +55,8 @@ jobs:
           if (-not $found) { throw 'Po Install-Python sa Python nenasiel' }
           & $found --version
           # vychodzia verzia v instalatore musi byt na python.org dostupna
-          $def = ([regex]::Match((Get-Content installer\common.ps1 -Raw), "function Install-Python\(\[string\]\$Version = '([^']+)'")).Groups[1].Value
+          $def = ([regex]::Match((Get-Content installer\common.ps1 -Raw), 'function Install-Python\(\[string\]\$Version = ''([^'']+)''')).Groups[1].Value
+          if (-not $def) { throw 'nepodarilo sa zistit predvolenu verziu Pythonu' }
           $r = Invoke-WebRequest -Method Head -UseBasicParsing "https://www.python.org/ftp/python/$def/python-$def-amd64.exe"
           if ($r.StatusCode -ne 200) { throw "Predvolena verzia Pythonu $def nie je dostupna" }
           Write-Host "Predvolena verzia $def je dostupna"
