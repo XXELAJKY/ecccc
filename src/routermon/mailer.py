@@ -95,6 +95,9 @@ def process(conn: sqlite3.Connection, vault: Vault, now: datetime) -> None:
     s = load_settings(conn)
     if not s["host"] or not s["recipients"]:
         return
+    retry = get_setting(conn, "smtp_retry_after")
+    if retry and now.strftime("%Y-%m-%d %H:%M:%S") < retry:
+        return  # po chybe odosielania chvilu nehammerujeme SMTP server
     try:
         pending = conn.execute(
             """SELECT a.*, r.aet FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL"""
@@ -122,5 +125,7 @@ def process(conn: sqlite3.Connection, vault: Vault, now: datetime) -> None:
                 subject, text, html = build_summary(conn, days, now)
                 send_mail(s, vault, subject, text, html)
                 set_setting(conn, key, now.strftime("%Y-%m-%d %H:%M:%S"))
+        set_setting(conn, "smtp_last_error", "")
     except Exception as e:  # noqa: BLE001
         set_setting(conn, "smtp_last_error", f"{now:%Y-%m-%d %H:%M:%S} {e}"[:300])
+        set_setting(conn, "smtp_retry_after", (now + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S"))
