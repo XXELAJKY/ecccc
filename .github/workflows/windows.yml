@@ -102,5 +102,8 @@ jobs:
         if: failure()
         shell: pwsh
         run: |
+          Get-ChildItem "$env:TEMP\routermon-python-install_*.log" -ErrorAction SilentlyContinue | Where-Object { $_.Name -notmatch 'rollback' } | ForEach-Object {
+            "== $($_.Name)"; Select-String -Path $_.FullName -Pattern 'Error|error 1|return value 3|Installed|newer|another version|Failed' | Select-Object -First 15 | ForEach-Object { $_.Line }
+          }
           Get-Content "$env:TEMP\routermon-install.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
           Get-ChildItem "$env:ProgramData\RouterMonitor\logs" -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }
