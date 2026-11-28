@@ -13,6 +13,7 @@ from .security import Vault
 
 DEFAULT_SMTP = {
     "host": "", "port": 465, "security": "ssl", "user": "", "password_enc": "", "sender": "", "recipients": [],
+    "tls_verify": "system", "check_host": True, "legacy_tls": False, "ca_pem": "",
     "daily": False, "daily_time": "07:00", "weekly": False, "weekly_day": 0, "weekly_time": "07:30",
     "monthly": False, "alert_stuck": True, "alert_down": True, "repeat_hours": 12,
 }
@@ -30,6 +31,51 @@ def save_settings(conn: sqlite3.Connection, d: dict) -> None:
     set_setting(conn, "smtp", json.dumps(d, ensure_ascii=False))
 
 
+def tls_context(s: dict) -> ssl.SSLContext:
+    """TLS kontext podla nastavenia: systemove CA | vlastna (interna) CA | bez overenia; volitelne uvolnene pravidla pre stare certifikaty."""
+    mode = s.get("tls_verify", "system")
+    if mode == "none":
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+    elif mode == "ca":
+        if not s.get("ca_pem"):
+            raise ValueError("Je zvolená vlastná CA, ale nebola nahraná.")
+        ctx = ssl.create_default_context(cadata=s["ca_pem"])
+        ctx.check_hostname = bool(s.get("check_host", True))
+    else:
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = bool(s.get("check_host", True))
+    if s.get("legacy_tls"):
+        if hasattr(ssl, "VERIFY_X509_STRICT"):  # stare CA casto nemaju Authority Key Identifier
+            ctx.verify_flags &= ~ssl.VERIFY_X509_STRICT
+        # stare certifikaty (SHA-1, kratke RSA kluce) a stary TLS - iba na vyslovne zapnutie
+        try:
+            ctx.set_ciphers("DEFAULT:@SECLEVEL=0")
+        except ssl.SSLError:
+            ctx.set_ciphers("DEFAULT:@SECLEVEL=1")
+        try:
+            ctx.minimum_version = ssl.TLSVersion.TLSv1
+        except (ValueError, ssl.SSLError):
+            pass
+    return ctx
+
+
+def parse_ca(data: bytes) -> tuple[str, str]:
+    """Nacita CA certifikat(y) (PEM alebo DER). Vrati (PEM, popis)."""
+    from cryptography import x509
+    from cryptography.hazmat.primitives import serialization
+    try:
+        certs = x509.load_pem_x509_certificates(data)
+    except ValueError:
+        try:
+            certs = [x509.load_der_x509_certificate(data)]
+        except ValueError:
+            raise ValueError("Súbor nie je certifikát (očakáva sa .crt/.cer/.pem).") from None
+    pem = "".join(c.public_bytes(serialization.Encoding.PEM).decode() for c in certs)
+    return pem, "; ".join(c.subject.rfc4514_string() for c in certs)
+
+
 def send_mail(s: dict, vault: Vault, subject: str, text: str, html: str | None = None, to: list[str] | None = None) -> None:
     rcpt = to or s["recipients"]
     if not s["host"] or not rcpt:
@@ -39,7 +85,7 @@ def send_mail(s: dict, vault: Vault, subject: str, text: str, html: str | None =
     msg.set_content(text)
     if html:
         msg.add_alternative(html, subtype="html")
-    ctx = ssl.create_default_context()
+    ctx = tls_context(s)
     pw = vault.decrypt(s["password_enc"])
     if s["security"] == "starttls":
         with smtplib.SMTP(s["host"], int(s["port"]), timeout=30) as smtp:

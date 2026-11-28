@@ -291,7 +291,8 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             for r in routers:
                 r.pop("password_enc", None)
             smtp = mailer.load_settings(c)
-            smtp_view = {**smtp, "has_password": bool(smtp["password_enc"]), "recipients_txt": ", ".join(smtp["recipients"])}
+            smtp_view = {**smtp, "has_password": bool(smtp["password_enc"]), "recipients_txt": ", ".join(smtp["recipients"]),
+                         "ca_desc": mailer.parse_ca(smtp["ca_pem"].encode())[1] if smtp.get("ca_pem") else ""}
             smtp_view.pop("password_enc")
             tokens = [dict(t) for t in c.execute("SELECT id,name,role,created_at,last_used,revoked FROM api_tokens ORDER BY id DESC")]
             smtp_err = c.execute("SELECT value FROM settings WHERE key='smtp_last_error'").fetchone()
@@ -361,6 +362,8 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         with db.connect() as c:
             s = mailer.load_settings(c)
             s.update(host=str(f.get("host", "")).strip(), port=int(f.get("port") or 465), security=str(f.get("security", "ssl")),
+                     tls_verify=str(f.get("tls_verify", "system")) if f.get("tls_verify") in ("system", "ca", "none") else "system",
+                     check_host=bool(f.get("check_host")), legacy_tls=bool(f.get("legacy_tls")),
                      user=str(f.get("user", "")).strip(), sender=str(f.get("sender", "")).strip(),
                      recipients=[x.strip() for x in str(f.get("recipients", "")).replace(";", ",").split(",") if x.strip()],
                      daily=bool(f.get("daily")), daily_time=str(f.get("daily_time") or "07:00"), weekly=bool(f.get("weekly")),
@@ -371,6 +374,28 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             mailer.save_settings(c, s)
             audit(c, pr.name, "email_save", s["host"])
         return back("/admin/settings?s=email", msg="E-mailové nastavenia boli uložené.")
+
+    @app.post("/admin/email/ca")
+    async def email_ca(request: Request, csrf: str = Form(""), ca_file: UploadFile = File(None), clear: str = Form("")):
+        pr = need(request, "manage")
+        check_csrf(request, csrf)
+        with db.connect() as c:
+            s = mailer.load_settings(c)
+            if clear:
+                s["ca_pem"] = ""
+                if s["tls_verify"] == "ca":
+                    s["tls_verify"] = "system"
+                msg = "Vlastná CA bola odstránená."
+            else:
+                try:
+                    pem, desc = mailer.parse_ca(await ca_file.read() if ca_file else b"")
+                except ValueError as e:
+                    return back("/admin/settings?s=email", err=str(e))
+                s["ca_pem"], s["tls_verify"] = pem, "ca"
+                msg = f"CA nahraná a zapnutá: {desc[:120]}"
+            mailer.save_settings(c, s)
+            audit(c, pr.name, "email_ca", "clear" if clear else "upload")
+        return back("/admin/settings?s=email", msg=msg)
 
     @app.post("/admin/email/test")
     def email_test(request: Request, csrf: str = Form("")):

@@ -54,7 +54,19 @@
         <label class="c"><input type="checkbox" name="alert_down" {{ 'checked' if smtp.alert_down }}> Router alebo prihlásenie nedostupné</label>
         <label class="c">Opakovať každých <input type="number" name="repeat_hours" value="{{ smtp.repeat_hours }}" min="1" style="width:80px"> hodín</label></div></div>
     <div class="small muted">E-maily neobsahujú mená pacientov.</div>
+    <div><div class="small muted"><b>OVERENIE CERTIFIKÁTU POŠTOVÉHO SERVERA</b></div>
+      <div class="fields"><label class="f" style="flex:1 1 320px">Dôveryhodnosť<select name="tls_verify">
+        <option value="system" {{ 'selected' if smtp.tls_verify == 'system' }}>Systémové CA (štandardné)</option>
+        <option value="ca" {{ 'selected' if smtp.tls_verify == 'ca' }}>Vlastná (interná) CA, nahrajte nižšie</option>
+        <option value="none" {{ 'selected' if smtp.tls_verify == 'none' }}>Neoverovať (nezabezpečené, len ako núdzové riešenie)</option></select></label></div>
+      <label class="c"><input type="checkbox" name="check_host" {{ 'checked' if smtp.check_host }}> Overovať, že meno v certifikáte sedí s menom SMTP servera</label>
+      <label class="c"><input type="checkbox" name="legacy_tls" {{ 'checked' if smtp.legacy_tls }}> Povoliť staršie certifikáty a staršie TLS (SHA-1, krátke kľúče, TLS 1.0/1.1)</label></div>
     <div class="row"><button class="btn pri" type="submit">Uložiť nastavenia</button></div></form>
+  <form method="post" action="/admin/email/ca" enctype="multipart/form-data" class="stack" style="margin-top:14px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="small muted"><b>VLASTNÁ CA</b>{% if smtp.ca_desc %}: nahraná ({{ smtp.ca_desc }}){% else %}: nenahraná{% endif %}</div>
+    <div class="row"><input type="file" name="ca_file" accept=".crt,.cer,.pem" style="flex:1 1 260px"><button class="btn" type="submit">Nahrať CA certifikát</button>
+      {% if smtp.ca_desc %}<button class="btn danger" type="submit" name="clear" value="1" formnovalidate>Odstrániť</button>{% endif %}</div>
+    <div class="small muted">Nahrajte koreňový (príp. aj sprostredkujúci) certifikát internej CA, nie certifikát poštového servera.</div></form>
   <form method="post" action="/admin/email/test" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Odoslať testovací e-mail</button></form></section>
 
 {% elif s == 'server' %}
