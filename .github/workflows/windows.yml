@@ -1,0 +1,41 @@
+name: windows-installer
+on:
+  push:
+    branches: [feature/**, main]
+  workflow_dispatch:
+jobs:
+  test-and-build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Testy
+        shell: pwsh
+        run: |
+          pip install -e . pytest httpx
+          pytest -q
+      - name: PowerShell skripty - kontrola syntaxe
+        shell: pwsh
+        run: |
+          Get-ChildItem installer -Filter *.ps1 | ForEach-Object {
+            $e = $null; [void][System.Management.Automation.Language.Parser]::ParseFile($_.FullName, [ref]$null, [ref]$e)
+            if ($e) { $e | Out-Host; throw "Chyba syntaxe: $($_.Name)" }
+          }
+      - name: Skusobna instalacia (konzolova)
+        shell: powershell
+        run: |
+          $env:ROUTERMON_ADMIN_PASSWORD = 'Test-heslo-12345'
+          & installer\install.ps1 -NonInteractive -Hostname localhost -Port 8448 -SkipBrowser -InstallDir "$env:RUNNER_TEMP\rm-install" -DataDir "$env:RUNNER_TEMP\rm-data"
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:TEMP\routermon-install.log"; throw 'instalacia zlyhala' }
+          Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' | Get-NetFirewallPortFilter | Out-Host
+          & installer\uninstall.ps1 -InstallDir "$env:RUNNER_TEMP\rm-install" -RemoveData
+      - name: Zostavenie grafickeho instalatora
+        shell: pwsh
+        run: installer\inno\build.ps1
+      - uses: actions/upload-artifact@v4
+        with: { name: RouterMonitor-Setup, path: dist/*.exe }
+      - name: Vypis logu pri chybe
+        if: failure()
+        shell: pwsh
+        run: Get-Content "$env:TEMP\routermon-install.log" -ErrorAction SilentlyContinue

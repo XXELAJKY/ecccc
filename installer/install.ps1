@@ -29,6 +29,7 @@ param(
 try {
     Set-Content -Path $script:LogFile -Value '' -Encoding UTF8
     Assert-Admin
+    if (-not $AdminPassword -and $env:ROUTERMON_ADMIN_PASSWORD) { $AdminPassword = $env:ROUTERMON_ADMIN_PASSWORD; $env:ROUTERMON_ADMIN_PASSWORD = '' }
     Write-Log "Router Monitor - instalacia (log: $script:LogFile)"
 
     $repo = Split-Path -Parent $PSScriptRoot
