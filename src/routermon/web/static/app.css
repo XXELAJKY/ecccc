@@ -48,7 +48,7 @@ h1{margin:0;font-size:20px;line-height:26px;font-weight:600;color:var(--navy)}h2
 .hbar{display:flex;align-items:center;gap:10px;min-height:30px}.hbar .t{flex:0 0 150px;font-family:var(--mono);font-size:13px;overflow:hidden;text-overflow:ellipsis}.hbar .b{flex:1;background:#EDF1F5;border-radius:3px;height:10px}.hbar .b i{display:block;height:10px;background:var(--accent);border-radius:3px}
 form.stack{display:flex;flex-direction:column;gap:12px}.fields{display:flex;flex-wrap:wrap;gap:12px}
 label.f{flex:1 1 200px;min-width:0;display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:600;color:var(--muted)}
-input[type=text],input[type=password],input[type=number],input[type=email],input[type=time],select,textarea{min-height:36px;width:100%;padding:0 10px;border:1px solid var(--input);border-radius:6px;background:#fff;font:14px "Segoe UI",system-ui,sans-serif;color:var(--text)}
+input[type=search],input[type=text],input[type=password],input[type=number],input[type=email],input[type=time],select,textarea{min-height:36px;width:100%;padding:0 10px;border:1px solid var(--input);border-radius:6px;background:#fff;font:14px "Segoe UI",system-ui,sans-serif;color:var(--text)}
 input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
 label.c{display:flex;align-items:center;gap:8px;min-height:32px;font-size:13px}input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent)}
 details.edit{border-top:1px solid var(--line-soft);padding:8px 18px}details.edit summary{cursor:pointer;color:var(--accent);min-height:30px;display:flex;align-items:center}
