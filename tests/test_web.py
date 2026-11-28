@@ -133,3 +133,28 @@ def test_router_save_encrypts_password(env):
         enc = c.execute("SELECT password_enc FROM routers WHERE aet='router-z'").fetchone()[0]
     assert enc and "supertajne" not in enc and app.state.vault.decrypt(enc) == "supertajne"
     assert "supertajne" not in cl.get("/admin/settings?s=routers").text
+
+
+def test_search_patient(env):
+    app, _ = env
+    lab = make_client(app, "lab")
+    r = lab.get("/routers/router-a?q=pacient-b")
+    assert "PACIENT-B Test" in r.text and "PACIENT-A Test" not in r.text
+    assert "PACIENT-A Test" in lab.get("/routers/router-a?q=pacient+a").text
+    assert "0 záznamov" in lab.get("/routers/router-a?q=neexistuje").text
+    assert "0 záznamov" in lab.get("/routers/router-a?q=%25").text  # % sa nepovažuje za zástupný znak
+    # recepcia vidí len svoje pracovisko, aj pri hľadaní
+    rec = make_client(app, "rec")
+    assert "PACIENT-B Test" not in rec.get("/routers/router-a?q=pacient").text
+    # marketing nemôže hľadať podľa mena (nesmie ho vidieť, ani odvodiť)
+    mk = make_client(app, "mkt")
+    assert "0 záznamov" in mk.get("/routers/router-a?q=pacient").text
+    assert mk.get("/routers/router-a?q=site-2").text.count("site-2.example") >= 1
+
+
+def test_search_ignores_diacritics(env):
+    app, _ = env
+    with app.state.db.connect() as c:
+        c.execute("UPDATE transfers SET patient_name='Kováč Ján' WHERE study_uid='1.2.0'")
+    assert "Kováč Ján" in make_client(app, "lab").get("/routers/router-a?q=kovac+jan").text
+    assert make_client(app, "lab").get("/api/v1/routers/router-a/transfers?q=KOVÁČ").json()["total"] == 1

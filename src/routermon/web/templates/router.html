@@ -26,8 +26,13 @@
   </div>
 
   {% if tab in ('recv', 'sent') %}
-  <div class="row" style="padding:12px 18px"><span class="small muted">{{ t.total }} záznamov · strana {{ t.page }} z {{ t.pages }}</span>
-    <span class="grow seg">{% if t.page > 1 %}<a href="?tab={{ tab }}&p={{ period }}&page={{ t.page - 1 }}">‹ Späť</a>{% endif %}{% if t.page < t.pages %}<a href="?tab={{ tab }}&p={{ period }}&page={{ t.page + 1 }}">Ďalej ›</a>{% endif %}</span></div>
+  <form method="get" class="row" style="padding:12px 18px;gap:8px" role="search">
+    <input type="hidden" name="tab" value="{{ tab }}"><input type="hidden" name="p" value="{{ period }}">
+    <input type="search" name="q" value="{{ q }}" placeholder="{{ 'Hľadať pacienta, pracovisko, popis alebo UID…' if p.can('names') else 'Hľadať pracovisko, popis alebo UID…' }}" aria-label="Hľadať" style="flex:1 1 280px;min-width:200px">
+    <button class="btn" type="submit">Hľadať</button>{% if q %}<a class="btn" href="?tab={{ tab }}&p={{ period }}">Zrušiť</a>{% endif %}
+  </form>
+  <div class="row" style="padding:0 18px 12px"><span class="small muted">{{ t.total }} záznamov{% if q %} pre „{{ q }}“ (celá uložená história){% endif %} · strana {{ t.page }} z {{ t.pages }}</span>
+    <span class="grow seg">{% if t.page > 1 %}<a href="?tab={{ tab }}&p={{ period }}&q={{ q|urlencode }}&page={{ t.page - 1 }}">‹ Späť</a>{% endif %}{% if t.page < t.pages %}<a href="?tab={{ tab }}&p={{ period }}&q={{ q|urlencode }}&page={{ t.page + 1 }}">Ďalej ›</a>{% endif %}</span></div>
   <div class="tbl"><table>
     <thead><tr><th>Čas</th><th>{{ 'Odosielateľ' if tab == 'recv' else 'Príjemca' }}</th><th>Pacient</th><th>Modalita</th><th>Popis</th><th>Série</th><th>Obrázky</th>{% if show_volume %}<th>Veľkosť</th>{% endif %}<th>Trvanie</th><th>Stav</th></tr></thead>
     <tbody>{% for x in t.rows %}<tr><td>{{ x.time }}</td><td class="mono">{{ x.party }}</td>

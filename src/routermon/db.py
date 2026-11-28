@@ -59,6 +59,12 @@ def now_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+def fold_text(s) -> str:
+    """Male pismena bez diakritiky - na vyhladavanie (Kovac = Kováč)."""
+    import unicodedata
+    return "".join(ch for ch in unicodedata.normalize("NFD", (s or "").casefold()) if not unicodedata.combining(ch))
+
+
 class Database:
     def __init__(self, cfg: Config):
         self.cfg = cfg
@@ -68,6 +74,7 @@ class Database:
         self.cfg.ensure_dirs()
         conn = sqlite3.connect(self.cfg.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
+        conn.create_function("fold", 1, fold_text, deterministic=True)
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("PRAGMA journal_mode=WAL")
         try:

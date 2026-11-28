@@ -5,6 +5,7 @@ import sqlite3
 from collections import Counter
 from datetime import datetime, timedelta
 
+from .db import fold_text
 from .security import Principal
 
 PERIODS = {"today": "Dnes", "7d": "7 dní", "30d": "30 dní", "year": "Rok"}
@@ -159,9 +160,12 @@ def overview(conn: sqlite3.Connection, principal: Principal, p: str, now: dateti
 
 
 def transfer_list(conn: sqlite3.Connection, principal: Principal, router_id: int, direction: str,
-                  p: str, page: int = 1, per: int = 50) -> dict:
+                  p: str, page: int = 1, per: int = 50, q: str = "") -> dict:
     now = datetime.now()
     start, end = period_bounds(p if p in PERIODS else "7d", now)
+    q = " ".join((q or "").split())[:80]
+    if q:  # hladanie prehliada celu ulozenu historiu, nie len zvolene obdobie
+        start, end = datetime(2000, 1, 1), now + timedelta(days=1)
     sites = principal.site_filter(router_id)
     if router_id not in principal.router_ids([router_id]):
         return {"rows": [], "total": 0, "page": 1, "pages": 1}
@@ -172,6 +176,13 @@ def transfer_list(conn: sqlite3.Connection, principal: Principal, router_id: int
             return {"rows": [], "total": 0, "page": 1, "pages": 1}
         where += f" AND party IN ({','.join('?' * len(sites))})"
         params += sites
+    if q:
+        # kazde slovo musi sediet (v mene pacienta - len ak rola smie vidiet mena -, odosielatelovi, popise alebo UID)
+        cols = ["party", "description", "study_uid"] + (["patient_name"] if principal.can("names") else [])
+        for word in q.split():
+            like = "%" + fold_text(word).replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+            where += " AND (" + " OR ".join(f"fold({c}) LIKE ? ESCAPE '\\'" for c in cols) + ")"
+            params += [like] * len(cols)
     total = conn.execute(f"SELECT COUNT(*) c FROM transfers WHERE {where}", params).fetchone()["c"]
     pages = max(1, -(-total // per))
     page = min(max(1, page), pages)
@@ -191,7 +202,7 @@ def transfer_list(conn: sqlite3.Connection, principal: Principal, router_id: int
             "size": fmt_bytes(r["size_bytes"]) if principal.can("volume") else "", "dur": _dur(dur),
             "completed": r["completed"],
         })
-    return {"rows": out, "total": total, "page": page, "pages": pages}
+    return {"rows": out, "total": total, "page": page, "pages": pages, "q": q}
 
 
 def _dur(sec: int | None) -> str:
