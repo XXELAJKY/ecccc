@@ -4,12 +4,30 @@ Plánovaná úloha vo Windows spúšťa práve tento modul.
 """
 from __future__ import annotations
 
+import logging
 import signal
 import subprocess
 import sys
 import time
 
 RESTART_CODE = 3
+FW_RULE = "Router Monitor (HTTPS)"
+log = logging.getLogger("routermon.supervisor")
+
+
+def ensure_firewall(port: int) -> None:
+    """Windows: pravidlo firewallu zosuladi s aktualnym portom (po zmene portu z webu). Inde nerobi nic."""
+    if sys.platform != "win32":
+        return
+    try:
+        subprocess.run(["netsh", "advfirewall", "firewall", "delete", "rule", f"name={FW_RULE}"], capture_output=True, timeout=30)
+        r = subprocess.run(
+            ["netsh", "advfirewall", "firewall", "add", "rule", f"name={FW_RULE}", "dir=in", "action=allow", "protocol=TCP",
+             f"localport={port}", "profile=any", "remoteip=any"], capture_output=True, text=True, timeout=30)
+        if r.returncode != 0:
+            log.warning("Firewall pravidlo sa nepodarilo nastavit: %s", (r.stdout or r.stderr).strip())
+    except Exception as e:  # noqa: BLE001
+        log.warning("Firewall pravidlo sa nepodarilo nastavit: %s", e)
 
 
 def main() -> int:
@@ -29,6 +47,11 @@ def main() -> int:
     fast_fails = 0
     while not stopping:
         started = time.time()
+        try:
+            from .config import load_config
+            ensure_firewall(load_config().port)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Kontrola firewallu preskocena: %s", e)
         child = subprocess.Popen([sys.executable, "-m", "routermon.server"])
         code = child.wait()
         if stopping:

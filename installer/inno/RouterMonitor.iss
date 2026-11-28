@@ -66,6 +66,17 @@ begin
   if RemoveDataChoice then Result := ' -RemoveData' else Result := '';
 end;
 
+{ Parametre prikazoveho riadka pre tichu instalaciu: /Host= /Port= /Bind= /AdminUser= /AdminPassword= /Browser= }
+function CmdParam(const Name, Def: String): String;
+var I: Integer; S: String;
+begin
+  Result := Def;
+  for I := 1 to ParamCount do begin
+    S := ParamStr(I);
+    if Pos('/' + Name + '=', S) = 1 then begin Result := Copy(S, Length(Name) + 3, MaxInt); Exit; end;
+  end;
+end;
+
 procedure InitializeWizard;
 begin
   PageNet := CreateInputQueryPage(wpSelectDir, 'Sieťové nastavenie',
@@ -74,9 +85,9 @@ begin
   PageNet.Add('Názov servera (DNS meno):', False);
   PageNet.Add('Port HTTPS:', False);
   PageNet.Add('Adresa, na ktorej počúvať (0.0.0.0 = všetky rozhrania):', False);
-  PageNet.Values[0] := GetComputerNameString;
-  PageNet.Values[1] := '8448';
-  PageNet.Values[2] := '0.0.0.0';
+  PageNet.Values[0] := CmdParam('Host', GetComputerNameString);
+  PageNet.Values[1] := CmdParam('Port', '8448');
+  PageNet.Values[2] := CmdParam('Bind', '0.0.0.0');
 
   PageAdmin := CreateInputQueryPage(PageNet.ID, 'Účet administrátora',
     'Vytvorí sa prvý administrátor aplikácie.',
@@ -84,7 +95,9 @@ begin
   PageAdmin.Add('Používateľské meno:', False);
   PageAdmin.Add('Heslo:', True);
   PageAdmin.Add('Heslo znova:', True);
-  PageAdmin.Values[0] := 'admin';
+  PageAdmin.Values[0] := CmdParam('AdminUser', 'admin');
+  PageAdmin.Values[1] := CmdParam('AdminPassword', '');
+  PageAdmin.Values[2] := CmdParam('AdminPassword', '');
 end;
 
 function NextButtonClick(CurPageID: Integer): Boolean;
@@ -117,6 +130,7 @@ begin
       ' -NonInteractive -InstallDir "' + ExpandConstant('{app}') + '"' +
       ' -Hostname "' + Trim(PageNet.Values[0]) + '" -Port ' + Trim(PageNet.Values[1]) +
       ' -BindAddress "' + Trim(PageNet.Values[2]) + '" -AdminUser "' + Trim(PageAdmin.Values[0]) + '"';
+    if CmdParam('Browser', '') <> '' then Params := Params + ' -BrowserExecutable "' + CmdParam('Browser', '') + '"';
     { heslo sa predava cez premennu prostredia, nie cez prikazovy riadok }
     SetEnvironmentVariable('ROUTERMON_ADMIN_PASSWORD', PageAdmin.Values[1]);
     if not Exec('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, Rc) or (Rc <> 0) then begin

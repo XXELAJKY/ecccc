@@ -4,6 +4,16 @@ on:
     branches: [feature/**, main]
   workflow_dispatch:
 jobs:
+  linux-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -e . pytest httpx
+      - name: Testy (vratane zberaca s prehliadacom a integracnych)
+        run: ROUTERMON_TEST_BROWSER=$(which google-chrome) pytest -q --durations=5
+
   test-and-build:
     runs-on: windows-latest
     steps:
@@ -14,7 +24,10 @@ jobs:
         shell: pwsh
         run: |
           pip install -e . pytest httpx
-          pytest -q
+          $b = @('C:\Program Files\Google\Chrome\Application\chrome.exe', 'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe') | Where-Object { Test-Path $_ } | Select-Object -First 1
+          Write-Host "Prehliadac pre testy: $b"
+          $env:ROUTERMON_TEST_BROWSER = $b
+          pytest -q --durations=5
       - name: PowerShell skripty - kontrola syntaxe
         shell: pwsh
         run: |
@@ -30,20 +43,64 @@ jobs:
           if ($r) { throw 'neocakavany vysledok' }
           Write-Host "Find-Python: $(Find-Python)"
           if (-not (Find-Python)) { throw 'Python sa nenasiel, hoci je nainstalovany' }
-      - name: Skusobna instalacia (konzolova)
+      - name: Instalacia Pythonu z python.org (tichy rezim)
+        shell: powershell
+        run: |
+          . installer\common.ps1
+          Install-Python
+          if (-not (Test-Path 'C:\Program Files\Python312\python.exe')) { throw 'Python sa nenainstaloval' }
+          & 'C:\Program Files\Python312\python.exe' --version
+      - name: Plna konzolova instalacia (vratane Chromium)
         shell: powershell
         run: |
           $env:ROUTERMON_ADMIN_PASSWORD = 'Test-heslo-12345'
-          & installer\install.ps1 -NonInteractive -Hostname localhost -Port 8448 -SkipBrowser -InstallDir "$env:RUNNER_TEMP\rm-install" -DataDir "$env:RUNNER_TEMP\rm-data"
+          & installer\install.ps1 -NonInteractive -Hostname localhost -Port 8448 -InstallDir "$env:RUNNER_TEMP\rm-install" -DataDir "$env:RUNNER_TEMP\rm-data"
           if ($LASTEXITCODE -ne 0) { Get-Content "$env:TEMP\routermon-install.log"; throw 'instalacia zlyhala' }
-          Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' | Get-NetFirewallPortFilter | Out-Host
+          $t = Get-ScheduledTask -TaskName RouterMonitor; Write-Host "Uloha: $($t.State)"
+          $f = Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' | Get-NetFirewallPortFilter
+          Write-Host "Firewall port: $($f.LocalPort) $($f.Protocol)"
+          if ($f.LocalPort -ne '8448') { throw 'zle pravidlo firewallu' }
+          curl.exe -sk -c $env:TEMP\cj https://127.0.0.1:8448/login -o NUL
+          $code = curl.exe -sk -b $env:TEMP\cj -c $env:TEMP\cj -d "username=admin&password=Test-heslo-12345" -o NUL -w "%{http_code}" https://127.0.0.1:8448/login
+          Write-Host "Prihlasenie admina: HTTP $code"
+          if ($code -ne '303') { throw 'prihlasenie admina nefunguje' }
+          Get-ChildItem "$env:RUNNER_TEMP\rm-data\browsers" | Out-Host
+          Write-Host '--- reinstalacia/aktualizacia nesmie zmazat data ---'
+          & installer\update.ps1 -InstallDir "$env:RUNNER_TEMP\rm-install"
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:TEMP\routermon-install.log"; throw 'aktualizacia zlyhala' }
+          & installer\set-port.ps1 -Port 8450 -InstallDir "$env:RUNNER_TEMP\rm-install"
+          if ($LASTEXITCODE -ne 0) { throw 'set-port zlyhal' }
+          if ((Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' | Get-NetFirewallPortFilter).LocalPort -ne '8450') { throw 'firewall nesleduje novy port' }
           & installer\uninstall.ps1 -InstallDir "$env:RUNNER_TEMP\rm-install" -RemoveData
+          Start-Sleep -Seconds 6
+          if (Get-ScheduledTask -TaskName RouterMonitor -ErrorAction SilentlyContinue) { throw 'uloha po odinstalovani ostala' }
+          if (Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' -ErrorAction SilentlyContinue) { throw 'firewall pravidlo ostalo' }
       - name: Zostavenie grafickeho instalatora
         shell: pwsh
         run: installer\inno\build.ps1
+      - name: Tichy beh grafickeho instalatora (.exe), kontrola a odinstalovanie
+        shell: powershell
+        run: |
+          $exe = (Get-ChildItem dist\RouterMonitor-Setup-*.exe).FullName
+          $p = Start-Process $exe -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=$env:RUNNER_TEMP\inno.log", '/Host=localhost', '/Port=8449', '/AdminUser=admin', '/AdminPassword=Test-heslo-12345' -Wait -PassThru
+          Write-Host "Kod instalatora: $($p.ExitCode)"
+          if ($p.ExitCode -ne 0) { Get-Content "$env:RUNNER_TEMP\inno.log" -Tail 40; Get-Content "$env:TEMP\routermon-install.log" -ErrorAction SilentlyContinue | Select-Object -Last 40; throw 'instalator zlyhal' }
+          $ok = $false; 1..30 | ForEach-Object { if (-not $ok) { $c = curl.exe -sk -o NUL -w "%{http_code}" https://127.0.0.1:8449/healthz; if ($c -eq '200') { $ok = $true } else { Start-Sleep 2 } } }
+          if (-not $ok) { throw 'aplikacia po instalacii cez .exe neodpoveda' }
+          $f = (Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' | Get-NetFirewallPortFilter).LocalPort
+          if ($f -ne '8449') { throw "firewall: $f" }
+          $unins = Join-Path $env:ProgramFiles 'RouterMonitor\unins000.exe'
+          if (-not (Test-Path $unins)) { throw 'chyba odinstalator' }
+          $u = Start-Process $unins -ArgumentList '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART' -Wait -PassThru
+          Start-Sleep -Seconds 5
+          if (Get-ScheduledTask -TaskName RouterMonitor -ErrorAction SilentlyContinue) { throw 'uloha po odinstalovani ostala' }
+          if (Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' -ErrorAction SilentlyContinue) { throw 'pravidlo firewallu ostalo' }
+          if (Test-Path (Join-Path $env:ProgramFiles 'RouterMonitor\venv')) { throw 'venv po odinstalovani ostal' }
       - uses: actions/upload-artifact@v4
         with: { name: RouterMonitor-Setup, path: dist/*.exe }
-      - name: Vypis logu pri chybe
+      - name: Vypis logov pri chybe
         if: failure()
         shell: pwsh
-        run: Get-Content "$env:TEMP\routermon-install.log" -ErrorAction SilentlyContinue
+        run: |
+          Get-Content "$env:TEMP\routermon-install.log" -ErrorAction SilentlyContinue | Select-Object -Last 60
+          Get-ChildItem "$env:ProgramData\RouterMonitor\logs" -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 40 }

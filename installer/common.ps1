@@ -142,3 +142,11 @@ function Read-InstallInfo([string]$InstallDir) {
     if (Test-Path $f) { return Get-Content $f -Raw | ConvertFrom-Json }
     return $null
 }
+
+function Find-InstalledBrowser {
+    foreach ($p in "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe",
+                   "$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe") {
+        if (Test-Path $p) { return $p }
+    }
+    return $null
+}

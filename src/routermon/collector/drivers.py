@@ -56,9 +56,9 @@ async () => {
     grab();
     if (sc) {
       let guard = 0;
-      while (guard++ < 400) {
+      while (guard++ < 1500) {
         const before = sc.scrollTop;
-        sc.scrollTop = before + Math.max(50, sc.clientHeight * 0.8);
+        sc.scrollTop = before + Math.max(50, sc.clientHeight * 0.5);
         await sleep(120);
         const added = grab();
         if (sc.scrollTop === before && added === 0) break;
@@ -107,7 +107,14 @@ class PlaywrightDriver:
             import os
             os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", self.cfg.browsers_path)
         pw = sync_playwright().start()
-        browser = pw.chromium.launch(headless=True)
+        kw: dict = {"headless": True}
+        if self.cfg.browser_executable:
+            kw["executable_path"] = self.cfg.browser_executable
+        elif self.cfg.browser_channel:
+            kw["channel"] = self.cfg.browser_channel
+        if self.cfg.browser_args:
+            kw["args"] = list(self.cfg.browser_args)
+        browser = pw.chromium.launch(**kw)
         ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 1700, "height": 1100})
         page = ctx.new_page()
         page.set_default_timeout(self.timeout_ms)
@@ -185,5 +192,5 @@ def make_driver(cfg: Config):
     if cfg.driver == "fixture":
         return FixtureDriver(cfg.fixture_path)
     if cfg.driver == "playwright":
-        return PlaywrightDriver(cfg)
+        return PlaywrightDriver(cfg, timeout_ms=cfg.browser_timeout_ms)
     raise DriverError(f"Neznámy ovládač: {cfg.driver}")

@@ -18,7 +18,8 @@ try {
     Invoke-Checked $vpy @('-m', 'pip', 'install', '--quiet', '-r', (Join-Path $app 'requirements.txt')) 'Aktualizujem zavislosti'
     Invoke-Checked $vpy @('-m', 'pip', 'install', '--quiet', '--no-deps', '--force-reinstall', $app) 'Aktualizujem aplikaciu'
     $env:PLAYWRIGHT_BROWSERS_PATH = Join-Path $info.data_dir 'browsers'
-    Invoke-Checked $vpy @('-m', 'playwright', 'install', 'chromium') 'Kontrolujem prehliadac Chromium'
+    $cfgJ = Get-Content (Join-Path $info.data_dir 'config.json') -Raw | ConvertFrom-Json
+    if (-not $cfgJ.browser_executable) { Invoke-Checked $vpy @('-m', 'playwright', 'install', 'chromium') 'Kontrolujem prehliadac Chromium' }
     Copy-Item (Join-Path $repo 'installer') -Destination $InstallDir -Recurse -Force
     Start-ScheduledTask -TaskName $script:TaskName
     if (Wait-Health ([int]$info.port) 90) { Write-Log 'Aktualizacia hotova, aplikacia bezi.' 'OK' } else { throw 'Po aktualizacii aplikacia neodpoveda (pozri logs\app.log).' }

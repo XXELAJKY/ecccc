@@ -22,6 +22,7 @@ param(
     [switch]$NonInteractive,
     [switch]$SkipFirewall,
     [switch]$SkipBrowser,
+    [string]$BrowserExecutable = '',   # vlastny prehliadac (Edge/Chrome), ak sa Chromium nema stahovat
     [switch]$NoStart
 )
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -92,11 +93,20 @@ try {
     Invoke-Checked $vpy @('-m', 'pip', 'install', '--quiet', '--no-deps', $app) 'Instalujem aplikaciu'
 
     $browsers = Join-Path $DataDir 'browsers'
-    if (-not $SkipBrowser) {
+    $browserExe = $BrowserExecutable
+    if (-not $SkipBrowser -and -not $browserExe) {
         $env:PLAYWRIGHT_BROWSERS_PATH = $browsers
-        Invoke-Checked $vpy @('-m', 'playwright', 'install', 'chromium') 'Stahujem prehliadac Chromium pre zber (moze trvat par minut)'
-        # Systemove kniznice (na Windows nie su potrebne), takze len kontrola, ze prehliadac existuje.
-        if (-not (Get-ChildItem $browsers -Directory -Filter 'chromium*' -ErrorAction SilentlyContinue)) { throw 'Chromium sa nenainstaloval.' }
+        $prev = $ErrorActionPreference; $ErrorActionPreference = 'Continue'
+        & $vpy -m playwright install chromium 2>&1 | ForEach-Object { Add-Content -Path $script:LogFile -Value "    $_" -Encoding UTF8 }
+        $pwOk = ($LASTEXITCODE -eq 0) -and [bool](Get-ChildItem $browsers -Directory -Filter 'chromium*' -ErrorAction SilentlyContinue)
+        $ErrorActionPreference = $prev
+        if ($pwOk) { Write-Log 'Chromium nainstalovany' 'OK' }
+        else {
+            Write-Log 'Chromium sa nepodarilo stiahnut (siet/proxy?) - hladam nainstalovany Edge alebo Chrome' 'WARN'
+            $browserExe = Find-InstalledBrowser
+            if (-not $browserExe) { throw 'Chromium sa nepodarilo stiahnut a v systeme sa nenasiel Microsoft Edge ani Google Chrome. Povolte pristup na cdn.playwright.dev alebo nainstalujte Edge/Chrome a spustite instalator znova.' }
+            Write-Log "Pouzijem existujuci prehliadac: $browserExe" 'OK'
+        }
     }
 
     # ---- 5) konfiguracia, databaza, admin, certifikat ------------------------------------------
@@ -105,6 +115,11 @@ try {
     if (-not (Test-Path $cfgPath)) {
         $cfgObj = [ordered]@{ data_dir = $DataDir; bind = $BindAddress; port = $Port; hostname = $Hostname; driver = 'playwright'; browsers_path = $browsers }
         ($cfgObj | ConvertTo-Json) | Set-Content -Path $cfgPath -Encoding UTF8
+    }
+    if ($browserExe) {
+        $j = Get-Content $cfgPath -Raw | ConvertFrom-Json
+        $j | Add-Member -NotePropertyName browser_executable -NotePropertyValue $browserExe -Force
+        ($j | ConvertTo-Json) | Set-Content -Path $cfgPath -Encoding UTF8
     }
     Invoke-Checked $vpy @('-m', 'routermon.cli', '--config', $cfgPath, 'init', '--hostname', $Hostname, '--port', "$Port", '--bind', $BindAddress) 'Inicializujem databazu a certifikat'
 

@@ -33,6 +33,10 @@ class Config:
     driver: str = "playwright"  # playwright | fixture
     fixture_path: str = ""
     browsers_path: str = ""
+    browser_executable: str = ""   # vlastný prehliadač (napr. Edge/Chrome), ak sa Chromium nedá stiahnuť
+    browser_channel: str = ""      # "msedge" alebo "chrome" (hľadá nainštalovaný prehliadač)
+    browser_args: list = field(default_factory=list)
+    browser_timeout_ms: int = 45000
     retention_days: int = 400
     # Ako sa tabuľky routera mapujú na smer prenosu. Treba overiť po prvom zbere.
     source_to_direction: dict = field(
