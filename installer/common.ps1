@@ -72,8 +72,16 @@ function Install-Python([string]$Version = '3.12.8') {
     Write-Log "Python nenajdeny, stahujem $url"
     Invoke-WebRequest -Uri $url -OutFile $exe -UseBasicParsing
     Write-Log 'Instalujem Python (tichy rezim, pre vsetkych pouzivatelov)'
-    $p = Start-Process -FilePath $exe -ArgumentList '/quiet', 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_launcher=1' -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw "Instalacia Pythonu zlyhala (kod $($p.ExitCode))" }
+    $pylog = Join-Path $env:TEMP 'routermon-python-install.log'
+    $p = Start-Process -FilePath $exe -ArgumentList '/quiet', '/log', "`"$pylog`"", 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_launcher=1' -Wait -PassThru
+    if ($p.ExitCode -ne 0) {
+        $tail = ''
+        if (Test-Path $pylog) {
+            $tail = (Get-ChildItem "$env:TEMP\python-*.log", $pylog -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 25 | Out-String)
+            Add-Content -Path $script:LogFile -Value $tail -Encoding UTF8
+        }
+        throw "Instalacia Pythonu zlyhala (kod $($p.ExitCode)). Posledne riadky logu:`n$tail"
+    }
     Remove-Item $exe -Force -ErrorAction SilentlyContinue
     $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
 }
