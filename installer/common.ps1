@@ -58,6 +58,17 @@ function Find-Python {
         }
         $p = Test-PythonExe $py.Source @('-3'); if ($p) { return $p }
     }
+    # Register: Python z python.org (aj pre jedneho pouzivatela) sa tam zapisuje s cestou k python.exe
+    foreach ($root in 'HKLM:\SOFTWARE\Python\PythonCore', 'HKLM:\SOFTWARE\WOW6432Node\Python\PythonCore', 'HKCU:\SOFTWARE\Python\PythonCore') {
+        if (-not (Test-Path $root)) { continue }
+        foreach ($ver in (Get-ChildItem $root -ErrorAction SilentlyContinue | Sort-Object Name -Descending)) {
+            $ip = Get-ItemProperty (Join-Path $ver.PSPath 'InstallPath') -ErrorAction SilentlyContinue
+            if (-not $ip) { continue }
+            $exe = $ip.ExecutablePath
+            if (-not $exe -and $ip.'(default)') { $exe = Join-Path $ip.'(default)' 'python.exe' }
+            if ($exe -and (Test-Path $exe)) { $p = Test-PythonExe $exe; if ($p) { return $p } }
+        }
+    }
     $c = Get-Command python.exe -ErrorAction SilentlyContinue
     if ($c -and $c.Source -notlike '*WindowsApps*') { $p = Test-PythonExe $c.Source; if ($p) { return $p } }
     foreach ($d in 'C:\Program Files\Python313', 'C:\Program Files\Python312', 'C:\Program Files\Python311', "$env:LOCALAPPDATA\Programs\Python\Python313", "$env:LOCALAPPDATA\Programs\Python\Python312", "$env:LOCALAPPDATA\Programs\Python\Python311") {
@@ -66,7 +77,7 @@ function Find-Python {
     return $null
 }
 
-function Install-Python([string]$Version = '3.12.8') {
+function Install-Python([string]$Version = '3.12.10') {
     $url = "https://www.python.org/ftp/python/$Version/python-$Version-amd64.exe"
     $exe = Join-Path $env:TEMP "python-$Version-amd64.exe"
     Write-Log "Python nenajdeny, stahujem $url"
@@ -75,6 +86,9 @@ function Install-Python([string]$Version = '3.12.8') {
     $pylog = Join-Path $env:TEMP 'routermon-python-install.log'
     $p = Start-Process -FilePath $exe -ArgumentList '/quiet', '/log', "`"$pylog`"", 'InstallAllUsers=1', 'PrependPath=1', 'Include_test=0', 'Include_launcher=1' -Wait -PassThru
     if ($p.ExitCode -ne 0) {
+        # Novsia verzia uz je nainstalovana (napr. v neobvyklom umiestneni)? Pouzijeme ju.
+        $env:Path = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
+        if (Find-Python) { Write-Log 'Instalacia Pythonu nebola potrebna - nasiel sa uz nainstalovany.' 'WARN'; return }
         $tail = ''
         if (Test-Path $pylog) {
             $tail = (Get-ChildItem "$env:TEMP\python-*.log", $pylog -ErrorAction SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1 | Get-Content -Tail 25 | Out-String)

@@ -47,9 +47,16 @@ jobs:
         shell: powershell
         run: |
           . installer\common.ps1
-          Install-Python
-          if (-not (Test-Path 'C:\Program Files\Python312\python.exe')) { throw 'Python sa nenainstaloval' }
-          & 'C:\Program Files\Python312\python.exe' --version
+          # runner uz ma 3.12; pre test cisteho stiahnutia a tichej instalacie pouzijeme inu verziu
+          Install-Python '3.13.1'
+          if (-not (Test-Path 'C:\Program Files\Python313\python.exe')) { throw 'Python sa nenainstaloval' }
+          & 'C:\Program Files\Python313\python.exe' --version
+          # vychodzia verzia v instalatore musi byt na python.org dostupna
+          $def = ([regex]::Match((Get-Content installer\common.ps1 -Raw), "function Install-Python\(\[string\]\$Version = '([^']+)'")).Groups[1].Value
+          $r = Invoke-WebRequest -Method Head -UseBasicParsing "https://www.python.org/ftp/python/$def/python-$def-amd64.exe"
+          if ($r.StatusCode -ne 200) { throw "Predvolena verzia Pythonu $def nie je dostupna" }
+          Write-Host "Predvolena verzia $def je dostupna"
+          Write-Host "Find-Python po instalacii: $(Find-Python)"
       - name: Plna konzolova instalacia (vratane Chromium)
         shell: powershell
         run: |
