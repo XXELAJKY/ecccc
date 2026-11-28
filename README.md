@@ -5,12 +5,27 @@ a poskytuje prehľad štatistík, detail každého routera, upozornenia, RSS, JS
 
 - **Role:** admin, laborant, marketing, ekonóm, recepcia (recepcii sa prideľujú konkrétne routery a pracoviská)
 - **Forward Cache:** zaseknuté zásielky (cieľ s problémom) sa zobrazia ako upozornenie aj s dôvodom z logu
+- **Štatistiky:** prehľad za obdobie, detail routera, vyhľadávanie pacienta a **štatistika podľa odosielateľov/príjemcov** (záložka *Podľa pracovísk*, `/api/v1/routers/{aet}/senders`)
 - **Výstupy:** webové rozhranie, `/api/v1/*`, `/rss/*.xml`, e-mail cez SMTP SSL (465) alebo STARTTLS
 - **HTTPS:** pri inštalácii vzniká samopodpísaný certifikát, vlastný (.pfx alebo PEM + kľúč) sa nahrá v administrácii
 - Pacientske mená sa ukladajú iba ak je to zapnuté (`store_patient_names`) a nikdy nejdú do e-mailov ani RSS
 
 > Repozitár je verejný: žiadne skutočné názvy pracovísk, domén ani IP adresy sa sem nesmú dostať.
 > Aktivujte kontrolu: `git config core.hooksPath .githooks` a vytvorte lokálny `denylist.local.txt` (je v `.gitignore`).
+
+## Grafický inštalátor (Inno Setup)
+
+`RouterMonitor-Setup-<verzia>.exe` (zostavuje ho GitHub Actions, artefakt `RouterMonitor-Setup`, alebo `installer\inno\build.ps1`) vedie
+sprievodcom: priečinok, názov servera, port, adresa, účet administrátora. Tichá inštalácia pre skripty:
+
+```
+RouterMonitor-Setup-0.1.0.exe /VERYSILENT /SUPPRESSMSGBOXES /Host=monitor.example.local /Port=8448 /AdminUser=admin /AdminPassword=...
+unins000.exe /VERYSILENT [/RemoveData]
+```
+
+Ak sa Chromium nedá stiahnuť (zablokovaná sieť), inštalátor použije nainštalovaný Microsoft Edge alebo Google Chrome
+(alebo zadajte `/Browser="C:\...\msedge.exe"`, resp. `-BrowserExecutable` pri konzolovej inštalácii). Port zmenený v administrácii
+si dohliadač pri štarte sám zosúladí s pravidlom firewallu.
 
 ## Inštalácia na Windows (Server 2019/2022/2025, Windows 10/11)
 

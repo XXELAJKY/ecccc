@@ -25,12 +25,19 @@ scrypt hashe hesiel (min. 12 znakov), podpísané cookie + CSRF, limit 5 neúspe
 API tokeny (ukladá sa iba hash), oprávnenia podľa roly, rozsah recepcie podľa (router, pracovisko),
 bezpečnostné hlavičky, mená pacientov maskované pre roly bez oprávnenia `names`.
 
+## Testovanie
+- `pytest` (Linux aj Windows): parser, bezpečnosť a roly, certifikáty, e-mail (SMTP SSL/STARTTLS, vlastná CA), vyhľadávanie,
+  štatistiky, **integračné testy** (beh servera pod dohliadačom, výmena certifikátu a portu), **zber cez skutočný prehliadač** proti
+  simulovanej stránke routera (`tests/mock_router.py`).
+- GitHub Actions (`.github/workflows/windows.yml`) na Windows: syntax skriptov, hľadanie/inštalácia Pythonu, plná inštalácia
+  vrátane Chromia, aktualizácia, zmena portu, odinštalovanie, tiché spustenie `.exe`, odinštalovanie.
+
 ## Známe obmedzenia
-1. **Zber nebol testovaný proti reálnemu routeru** (z vývojového prostredia nie je dosiahnuteľný). Selektory,
-   názvy záložiek a mapovanie stĺpcov (`HEADER_MAP`) treba overiť na cieľovom serveri; parser je pokrytý testami
-   na syntetických dátach.
+1. **Zber nebol testovaný proti reálnemu routeru** (z vývojového prostredia nie je dosiahnuteľný). Ovládač je overený iba
+   na simulovanej stránke (`tests/mock_router.py`). Selektory, názvy záložiek a mapovanie stĺpcov (`HEADER_MAP`) treba overiť
+   na cieľovom serveri.
 2. Mapovanie `source_to_direction` (história → prijaté, „received“ → odoslané, „sent“ → odoslané) je odhad a treba ho
    potvrdiť na reálnych dátach (konfigurovateľné v `config.json`).
-3. **Windows inštalátor nebol spustený** (v tomto prostredí nie je PowerShell); bol iba skontrolovaný čítaním.
+3. Čistá inštalácia Pythonu na stroji bez Pythonu sa v CI otestovať nedá (runner ho má); overené je sťahovanie a záloha.
 4. Presmerovanie HTTP → HTTPS nie je implementované.
 5. Stav firewallu sa v administrácii iba zobrazuje, nemení sa z webu (na to slúži `set-port.cmd`).

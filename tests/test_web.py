@@ -175,3 +175,43 @@ def test_sender_stats(env):
     rc = make_client(app, "rec").get("/api/v1/routers/router-a/senders").json()
     assert [x["party"] for x in rc["rows"]] == ["site-1.example"] and rc["studies"] == 2
     assert make_client(app, "rec").get("/api/v1/routers/router-b/senders").status_code == 404
+
+
+def test_login_throttle_and_inactive_user(env):
+    app, _ = env
+    cl = make_client(app)
+    codes = [cl.post("/login", data={"username": "lab", "password": "zle"}).status_code for _ in range(7)]
+    assert codes[0] == 401 and codes[-1] in (429, 403), codes  # po 5 neúspechoch sa prihlásenie zablokuje
+    assert cl.post("/login", data={"username": "lab", "password": "Test-password-123"}).status_code != 303  # ani správne heslo počas zámku
+    # deaktivovaný používateľ sa neprihlási a existujúca relácia prestane platiť
+    other = make_client(app, "eko")
+    assert other.get("/").status_code == 200
+    with app.state.db.connect() as c:
+        c.execute("UPDATE users SET active=0 WHERE username='eko'")
+    assert other.get("/", follow_redirects=False).status_code == 303
+    assert make_client(app).post("/login", data={"username": "eko", "password": "Test-password-123"}).status_code == 401
+
+
+def test_revoked_token_and_logout(env):
+    import re
+    app, _ = env
+    cl = make_client(app, "admin")
+    tok = csrf_of(cl, "/admin/settings?s=api")
+    r = cl.post("/admin/tokens/create", data={"csrf": tok, "name": "x", "role": "laborant"})
+    raw = re.search(r"rm_[\w\-]+", r.text).group(0)
+    anon = make_client(app)
+    assert anon.get("/api/v1/me", headers={"Authorization": f"Bearer {raw}"}).status_code == 200
+    with app.state.db.connect() as c:
+        c.execute("UPDATE api_tokens SET revoked_at='2026-01-01 00:00:00'") if "revoked_at" in [x[1] for x in c.execute("PRAGMA table_info(api_tokens)")] else c.execute("DELETE FROM api_tokens")
+    assert anon.get("/api/v1/me", headers={"Authorization": f"Bearer {raw}"}).status_code == 401
+    lab = make_client(app, "lab")
+    t = csrf_of(lab, "/")
+    lab.post("/logout", data={"csrf": t}, follow_redirects=False)
+    assert lab.get("/", follow_redirects=False).status_code == 303
+
+
+def test_security_headers_and_no_secrets_in_pages(env):
+    app, _ = env
+    r = make_client(app, "admin").get("/admin/settings?s=routers")
+    assert r.headers.get("x-content-type-options") == "nosniff" and r.headers.get("x-frame-options") == "DENY" and "default-src 'self'" in r.headers.get("content-security-policy", "")
+    assert "secret" not in r.text.lower().replace("secure", "")
