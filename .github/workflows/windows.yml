@@ -49,8 +49,11 @@ jobs:
           . installer\common.ps1
           # runner uz ma 3.12; pre test cisteho stiahnutia a tichej instalacie pouzijeme inu verziu
           Install-Python '3.13.1'
-          if (-not (Test-Path 'C:\Program Files\Python313\python.exe')) { throw 'Python sa nenainstaloval' }
-          & 'C:\Program Files\Python313\python.exe' --version
+          # Na runneri su uz novsie verzie, takze MSI sa odmietne a plati zaloha (pouzit uz nainstalovany Python).
+          # Overuje sa stiahnutie z python.org, spustenie instalatora a to, ze po nom je Python 3.11+ k dispozicii.
+          $found = Find-Python
+          if (-not $found) { throw 'Po Install-Python sa Python nenasiel' }
+          & $found --version
           # vychodzia verzia v instalatore musi byt na python.org dostupna
           $def = ([regex]::Match((Get-Content installer\common.ps1 -Raw), "function Install-Python\(\[string\]\$Version = '([^']+)'")).Groups[1].Value
           $r = Invoke-WebRequest -Method Head -UseBasicParsing "https://www.python.org/ftp/python/$def/python-$def-amd64.exe"
