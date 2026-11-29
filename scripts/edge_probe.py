@@ -1,26 +1,34 @@
-"""Diagnostika: spustí Edge/Chrome cez Playwright s viacerými variantmi prepínačov a vypíše, ktoré fungujú."""
+"""Diagnostika: spusti prehliadac cez Playwright s viacerymi variantmi a vypise, ktore funguju.
+Pouzitie: edge_probe.py <cesta k exe | bundled>"""
 import json
+import os
 import sys
+import tempfile
 
 from playwright.sync_api import sync_playwright
 
 exe = sys.argv[1]
+base = {} if exe == "bundled" else {"executable_path": exe}
+tmp = tempfile.mkdtemp(prefix="probe-")
 variants = {
     "predvolene": {},
-    "no-sandbox": {"args": ["--no-sandbox"]},
-    "no-sandbox+disable-gpu": {"args": ["--no-sandbox", "--disable-gpu"]},
-    "headless-old": {"args": ["--headless=old", "--no-sandbox", "--disable-gpu"]},
-    "ignore_default_args": {"ignore_default_args": ["--headless"], "args": ["--headless=new", "--no-sandbox", "--disable-gpu"]},
+    "user-data-dir": {"args": ["--user-data-dir=" + os.path.join(tmp, "ud")]},
+    "no-sandbox+udd": {"args": ["--no-sandbox", "--user-data-dir=" + os.path.join(tmp, "ud2")]},
 }
-res = {}
+res = {"whoami": os.environ.get("USERNAME", "?"), "userprofile": os.environ.get("USERPROFILE", "?"), "localappdata": os.environ.get("LOCALAPPDATA", "?"), "temp": os.environ.get("TEMP", "?")}
 with sync_playwright() as p:
     for name, kw in variants.items():
         try:
-            b = p.chromium.launch(executable_path=exe, headless=True, timeout=30000, **kw)
-            pg = b.new_page()
-            pg.goto("data:text/html,<title>ok</title>hello")
-            res[name] = "OK " + pg.title()
-            b.close()
+            args = kw.get("args", [])
+            udd = [a.split("=", 1)[1] for a in args if a.startswith("--user-data-dir=")]
+            if udd:
+                rest = [a for a in args if not a.startswith("--user-data-dir=")]
+                ctx = p.chromium.launch_persistent_context(udd[0], headless=True, timeout=30000, args=rest, **base)
+                pg = ctx.new_page(); pg.goto("data:text/html,<title>ok</title>x"); res[name] = "OK " + pg.title(); ctx.close()
+            else:
+                b = p.chromium.launch(headless=True, timeout=30000, **base, **kw)
+                pg = b.new_page(); pg.goto("data:text/html,<title>ok</title>x"); res[name] = "OK " + pg.title(); b.close()
         except Exception as e:  # noqa: BLE001
-            res[name] = "CHYBA " + str(e).replace("\n", " ")[:600]
+            m = str(e).replace("\n", " | ")
+            res[name] = "CHYBA ..." + m[-700:]
 print(json.dumps(res, indent=1, ensure_ascii=False))

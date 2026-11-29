@@ -11,21 +11,33 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: '3.12' }
       - run: pip install -e .
-      - name: Edge ako pouzivatel a ako SYSTEM
+      - name: Prehliadac pod roznymi uctami
         shell: powershell
         run: |
           $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
-          Write-Host "Edge: $(Test-Path $edge)"; & $edge --version
           $py = (Get-Command python).Source
-          Write-Host '=== ako pouzivatel ==='
-          & $py scripts\edge_probe.py $edge
-          Write-Host '=== ako SYSTEM (planovana uloha) ==='
-          $out = "$env:RUNNER_TEMP\probe-system.txt"
-          $cmd = "/c `"`"$py`" `"$PWD\scripts\edge_probe.py`" `"$edge`" > `"$out`" 2>&1`""
-          $a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $cmd -WorkingDirectory $PWD
-          $pr = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
-          Register-ScheduledTask -TaskName EdgeProbe -Action $a -Principal $pr | Out-Null
-          Start-ScheduledTask -TaskName EdgeProbe
-          $end = (Get-Date).AddMinutes(6)
-          while ((Get-Date) -lt $end -and (Get-ScheduledTask -TaskName EdgeProbe).State -eq 'Running') { Start-Sleep 5 }
-          Get-Content $out -ErrorAction SilentlyContinue
+          & $py -m playwright install chromium 2>&1 | Select-Object -Last 2
+          $cases = @(
+            @{ Name = 'edge-user'; Exe = $edge; User = $null },
+            @{ Name = 'chromium-bundled-SYSTEM'; Exe = 'bundled'; User = 'SYSTEM' },
+            @{ Name = 'edge-SYSTEM'; Exe = $edge; User = 'SYSTEM' },
+            @{ Name = 'edge-LOCALSERVICE'; Exe = $edge; User = 'NT AUTHORITY\LOCAL SERVICE' },
+            @{ Name = 'edge-NETWORKSERVICE'; Exe = $edge; User = 'NT AUTHORITY\NETWORK SERVICE' }
+          )
+          foreach ($c in $cases) {
+            Write-Host "=== $($c.Name) ==="
+            if (-not $c.User) { & $py scripts\edge_probe.py $c.Exe; continue }
+            $out = "$env:RUNNER_TEMP\probe-$($c.Name).txt"; Remove-Item $out -ErrorAction SilentlyContinue
+            $env:PLAYWRIGHT_BROWSERS_PATH = "$env:RUNNER_TEMP\pwb"   # spolocne umiestnenie prehliadaca pre vsetky ucty
+            if ($c.Exe -eq 'bundled' -and -not (Test-Path "$env:RUNNER_TEMP\pwb")) { & $py -m playwright install chromium 2>&1 | Out-Null }
+            icacls $env:RUNNER_TEMP /grant 'Everyone:(OI)(CI)F' | Out-Null
+            $cmd = "/c set PLAYWRIGHT_BROWSERS_PATH=$env:RUNNER_TEMP\pwb&& `\"$py`\" `\"$PWD\scripts\edge_probe.py`\" `\"$($c.Exe)`\" > `\"$out`\" 2>&1"
+            $a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $cmd -WorkingDirectory $PWD
+            $pr = New-ScheduledTaskPrincipal -UserId $c.User -LogonType ServiceAccount -RunLevel Highest
+            Unregister-ScheduledTask -TaskName Probe -Confirm:$false -ErrorAction SilentlyContinue
+            Register-ScheduledTask -TaskName Probe -Action $a -Principal $pr | Out-Null
+            Start-ScheduledTask -TaskName Probe
+            $end = (Get-Date).AddMinutes(4)
+            while ((Get-Date) -lt $end -and (Get-ScheduledTask -TaskName Probe).State -eq 'Running') { Start-Sleep 3 }
+            Get-Content $out -ErrorAction SilentlyContinue
+          }
