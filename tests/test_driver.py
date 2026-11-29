@@ -56,7 +56,7 @@ def test_fetch_reads_all_virtualized_rows_and_forward_cache(router, tmp_path):
     assert len(hist["rows"]) == N_HISTORY, "posúvanie nenačítalo všetky riadky"
     assert hist["rows"][0][2] == "PACIENT-000 Test" and hist["rows"][-1][2] == f"PACIENT-{N_HISTORY - 1:03d} Test"
     assert len({tuple(r) for r in hist["rows"]}) == N_HISTORY  # bez duplicít
-    assert len(snap.grids["received"]["rows"]) == 1
+    assert len(snap.grids["sent"]["rows"]) == 1
     assert [r[1] for r in snap.fwcache["rows"]] == ["dest-1.example", "dest-2.example"]
     assert snap.fw_items["dest-1.example"]["rows"][0][-1] == "1187" and snap.fw_items["dest-2.example"]["rows"][0][-1] == "3"
     assert "called-AE-title-not-recognized" in snap.log_text

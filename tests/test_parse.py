@@ -35,9 +35,11 @@ def test_normalize_and_transfer():
 
 
 def test_classify_grids():
-    g = [{"headers": ["Date", "Sender", "Patient"], "rows": []}, {"headers": ["Date", "Recipient"], "rows": [["a", "b"]]}, {"headers": ["Date", "Recipient"], "rows": []}]
+    # skutocny router: prazdna hlavickova kopia + tabulka s datami pre Sender aj Recipient
+    g = [{"headers": ["Date", "Sender", "Patient"], "rows": []}, {"headers": ["Date", "Sender", "Patient"], "rows": [["a"]] * 19},
+         {"headers": ["Date", "Recipient"], "rows": []}, {"headers": ["Date", "Recipient"], "rows": [["a", "b"]] * 26}]
     c = parse.classify_grids(g)
-    assert c["history"] is g[0] and c["received"] is g[1] and c["sent"] is g[2]
+    assert c["history"] is g[1] and c["sent"] is g[3]
 
 
 def test_parse_log():
@@ -53,4 +55,4 @@ def test_classify_grids_tolerant_headers():
     from routermon.collector.parse import classify_grids
     g = classify_grids([{"headers": ["Date", "Sender AET", "Patient"], "rows": [["x"]]},
                         {"headers": ["Date", "Recipient AET"], "rows": []}, {"headers": ["Date", "Recipient"], "rows": []}])
-    assert g["history"] and g["received"] and g["sent"]
+    assert g["history"] and g["sent"]

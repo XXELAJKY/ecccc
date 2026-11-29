@@ -1,11 +1,12 @@
 """Štatistiky a dotazy nad uloženými prenosmi (s ohľadom na rolu a pridelené pracoviská)."""
 from __future__ import annotations
 
+import re
 import sqlite3
 from collections import Counter
 from datetime import datetime, timedelta
 
-from .db import fold_text
+from .db import AUX_MODALITIES, fold_text
 from .security import Principal
 
 PERIODS = {"today": "Dnes", "7d": "7 dní", "30d": "30 dní", "year": "Rok"}
@@ -142,7 +143,7 @@ def overview(conn: sqlite3.Connection, principal: Principal, p: str, now: dateti
     mods: Counter = Counter()
     n_mod = 0
     for r in cur:
-        toks = {t.strip() for t in (r["modalities"] or "").split(",") if t.strip()}
+        toks = {t for t in re.split(r"[\\,;/\s]+", (r["modalities"] or "").upper()) if t} - AUX_MODALITIES
         if toks:
             n_mod += 1
             mods.update(toks)

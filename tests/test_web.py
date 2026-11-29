@@ -225,3 +225,15 @@ def test_aux_objects_not_counted(env):
     lab = make_client(app, "lab")
     assert lab.get("/api/v1/routers/router-a/transfers?dir=recv&p=7d").json()["total"] == 2
     assert lab.get("/api/v1/routers/router-a/senders?dir=recv&p=7d").json()["studies"] == 2
+
+
+def test_aux_modalities_not_in_overview_mix(env):
+    app, _ = env
+    with app.state.db.connect() as c:
+        c.execute("UPDATE transfers SET modalities='MR,SR,PR'")
+    from routermon.stats import overview
+    from routermon.security import Principal
+    with app.state.db.connect() as c:
+        d = overview(c, Principal("a", "admin"), "7d", __import__("datetime").datetime.now())
+    keys = {m["k"] for m in d["mods"]}
+    assert keys == {"MR"}

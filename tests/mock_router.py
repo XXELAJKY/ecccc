@@ -46,11 +46,15 @@ function grid(host, headers, rows){
 }
 function init(){
   const t1=document.getElementById('t1');
+  // ako na skutocnom routeri: prazdna 'hlavickova' kopia tabulky predchadza tabulke s datami
+  grid(t1, HIST.h, []);
   grid(t1, HIST.h, HIST.rows);
-  grid(t1, ['Date','Recipient','Patient','UID','Modalities','# of Series'], [['2026-05-01 11:00','site-2.example','PACIENT-S Test','1.2.900','MR','3']]);
   grid(t1, ['Date','Recipient','Patient','UID','Modalities','# of Series'], []);
+  grid(t1, ['Date','Recipient','Patient','UID','Modalities','# of Series'], [['2026-05-01 11:00','site-2.example','PACIENT-S Test','1.2.900','MR','3']]);
   const t2=document.getElementById('t2');
+  grid(t2, FW.h, []);
   const fw=grid(t2, FW.h, FW.rows);
+  grid(t2, ['Order','Patient','UID','To send','Send attempts'], []);
   const items=grid(t2, ['Order','Patient','UID','To send','Send attempts'], []);
   // klik na riadok cieľa vyberie cieľ a zobrazí jeho zásielky
   fw.wrap.addEventListener('click', e=>{ const d=e.target.closest('td'); if(!d) return; const dest=d.parentElement.cells[1].textContent; items.set(ITEMS[dest]||[]); });

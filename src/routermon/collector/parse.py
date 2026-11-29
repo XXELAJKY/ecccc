@@ -70,22 +70,20 @@ def _has(hs: set, *needles: str) -> bool:
     return any(n in h for h in hs for n in needles)
 
 
+def pick_best(grids: list[dict], pred) -> dict | None:
+    """SmartClient vykreslí hlavičku a telo tabuľky ako samostatné prvky s rovnakými hlavičkami (jeden býva prázdny).
+    Z tabuliek vyhovujúcich podmienke vyberie tú s najviac riadkami."""
+    cands = [g for g in grids if pred({norm_header(h) for h in g["headers"]})]
+    return max(cands, key=lambda g: len(g["rows"])) if cands else None
+
+
 def classify_grids(grids: list[dict]) -> dict:
-    """Z tabuliek záložky História prenosov vyberie history/received/sent podľa hlavičiek a poradia.
-    Hlavičky sa porovnávajú voľne (napr. 'Sender AET' ~ 'sender'), aby drobná odchýlka v názve nezahodila celú tabuľku."""
-    out = {"history": None, "received": None, "sent": None}
-    rec_seen = 0
-    for g in grids:
-        hs = {norm_header(h) for h in g["headers"]}
-        if _has(hs, "sender", "source", "from") and out["history"] is None:
-            out["history"] = g
-        elif _has(hs, "recipient", "receiver", "destination", "target"):
-            if rec_seen == 0:
-                out["received"] = g
-            elif rec_seen == 1:
-                out["sent"] = g
-            rec_seen += 1
-    return out
+    """Záložka História prenosov: tabuľka so stĺpcom Sender = prijaté prenosy (history), tabuľka so stĺpcom Recipient = odoslané (sent)."""
+    return {
+        "history": pick_best(grids, lambda hs: _has(hs, "sender", "from")),
+        "received": None,
+        "sent": pick_best(grids, lambda hs: _has(hs, "recipient", "receiver")),
+    }
 
 
 def make_transfer(source: str, direction: str, row: dict, store_names: bool) -> dict | None:

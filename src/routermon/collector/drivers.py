@@ -240,7 +240,9 @@ class PlaywrightDriver:
             grids = page.evaluate(EXTRACT_JS)
             snap.diag["fw_grids"] = [{"headers": g["headers"], "rows": len(g["rows"])} for g in grids]
             log.info("Tabulky na zalozke Forward Cache: %s", snap.diag["fw_grids"])
-            dest_grid = next((g for g in grids if any("destination" in h.strip().lower() for h in g["headers"])), None)
+            from .parse import pick_best
+
+            dest_grid = pick_best(grids, lambda hs: any(h == "destination" for h in hs))
             snap.fwcache = dest_grid
             if dest_grid:
                 hs = [h.strip().lower() for h in dest_grid["headers"]]
@@ -252,13 +254,20 @@ class PlaywrightDriver:
                     page.get_by_text(dest, exact=True).first.click()  # výber riadku, nič sa nemení
                     page.wait_for_timeout(900)
                     items = page.evaluate(EXTRACT_JS)
-                    study = next((g for g in items if any("send attempts" == h.strip().lower() for h in g["headers"])), None)
+                    study = pick_best(items, lambda hs: "send attempts" in hs)
                     if study:
                         snap.fw_items[dest] = study
 
             self._open_tab(page, self.TAB_LOG)
             snap.log_text = page.evaluate("() => document.body.innerText")
             snap.diag["log_chars"] = len(snap.log_text)
+            from .parse import _LOG_HEAD
+
+            lines = snap.log_text.splitlines()
+            snap.diag["log_lines"] = len(lines)
+            snap.diag["log_lines_parsable"] = sum(1 for ln in lines if _LOG_HEAD.match(ln))
+            # tvar prvých riadkov s ocislovanymi znakmi (bez obsahu), aby sa dal upravit rozpoznavac logu
+            snap.diag["log_shape"] = [__import__("re").sub(r"[A-Za-z]", "a", __import__("re").sub(r"\d", "9", ln))[:70] for ln in lines[:6]]
             return snap
         finally:
             browser.close()

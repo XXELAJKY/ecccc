@@ -90,7 +90,7 @@ def _snapshot(created: str) -> Snapshot:
     th = ["Date", "Sender", "Patient", "Patient ident.", "UID", "Modalities", "Description", "# of Series", "# of Images", "Size", "Completed", "Start time", "End time"]
     return Snapshot(
         grids={"history": {"headers": th, "rows": [["2026-05-01 10:05", "site-1.example", "PACIENT Test", "999", "1.2.3", "MR", "Hlava", "2", "100", "50 MiB", "Yes", "2026-05-01 10:04:00", "2026-05-01 10:05:00"]]},
-               "received": {"headers": ["Date", "Recipient", "Patient", "UID", "Modalities", "# of Series"], "rows": [["2026-05-01 11:00", "site-2.example", "PACIENT Test", "1.2.9", "MR", "3"]]}},
+               "sent": {"headers": ["Date", "Recipient", "Patient", "UID", "Modalities", "# of Series"], "rows": [["2026-05-01 11:00", "site-2.example", "PACIENT Test", "1.2.9", "MR", "3"]]}},
         fwcache={"headers": ["Order", "Destination", "Destination Name", "Size", "# of Studies", "Created"], "rows": [["1", "dest-1.example", "Ambulancia A", "177.99 MiB", "1", created]]},
         fw_items={"dest-1.example": {"headers": ["Order", "Patient", "UID", "To send", "Send attempts"], "rows": [["1", "X", "1.2.3", "461", "1187"]]}},
         log_text="2026-05-01 10:00:01,100 ERROR [t] x.DcmCStoreForwardPlugin: Error creating association to [dest-1.example@10.0.0.20:2380] from [router-a]\nA-ASSOCIATE-RJ[result: 1 - rejected-permanent, source: 1 - service-user, reason: 7 - called-AE-title-not-recognized]]\n",
