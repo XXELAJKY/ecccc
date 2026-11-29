@@ -31,7 +31,10 @@ jobs:
             $env:PLAYWRIGHT_BROWSERS_PATH = "$env:RUNNER_TEMP\pwb"   # spolocne umiestnenie prehliadaca pre vsetky ucty
             if ($c.Exe -eq 'bundled' -and -not (Test-Path "$env:RUNNER_TEMP\pwb")) { & $py -m playwright install chromium 2>&1 | Out-Null }
             icacls $env:RUNNER_TEMP /grant 'Everyone:(OI)(CI)F' | Out-Null
-            $cmd = "/c set PLAYWRIGHT_BROWSERS_PATH=$env:RUNNER_TEMP\pwb&& `\"$py`\" `\"$PWD\scripts\edge_probe.py`\" `\"$($c.Exe)`\" > `\"$out`\" 2>&1"
+            $wrap = "$env:RUNNER_TEMP\run-probe.cmd"
+            $q = [char]34
+            @("@echo off", "set PLAYWRIGHT_BROWSERS_PATH=$env:RUNNER_TEMP\pwb", "$q$py$q $q$PWD\scripts\edge_probe.py$q $q$($c.Exe)$q > $q$out$q 2>&1") | Set-Content -Path $wrap -Encoding ASCII
+            $cmd = "/c $q$wrap$q"
             $a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $cmd -WorkingDirectory $PWD
             $pr = New-ScheduledTaskPrincipal -UserId $c.User -LogonType ServiceAccount -RunLevel Highest
             Unregister-ScheduledTask -TaskName Probe -Confirm:$false -ErrorAction SilentlyContinue
