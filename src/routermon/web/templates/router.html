@@ -14,7 +14,7 @@
   <div class="card kpi"><div class="l">Prijaté ({{ periods[period] }})</div><div class="v">{{ card.recv }}</div></div>
   <div class="card kpi"><div class="l">Odoslané ({{ periods[period] }})</div><div class="v">{{ card.sent }}</div></div>
   {% if show_volume %}<div class="card kpi"><div class="l">Objem</div><div class="v">{{ card.volume }}</div></div>{% endif %}
-  {% if p.can('fwcache') %}<div class="card kpi {{ 'bad' if card.pending }}"><div class="l">Čakajúce</div><div class="v">{{ card.pending }}</div></div>{% endif %}
+  {% if p.can('fwcache') %}<div class="card kpi {{ 'bad' if card.pending }}"><div class="l">Čakajúce ciele</div><div class="v">{{ card.queued }}</div><div class="small muted">z toho zaseknuté: {{ card.pending }}</div></div>{% endif %}
 </div>{% endif %}
 
 <section class="card flush">

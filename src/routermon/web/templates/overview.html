@@ -43,7 +43,7 @@
         <div><div class="small muted">Prijaté</div><b>{{ r.recv }}</b></div><div><div class="small muted">Odoslané</div><b>{{ r.sent }}</b></div>
         {% if show_volume %}<div><div class="small muted">Objem</div><b>{{ r.volume }}</b></div>{% endif %}
       </div>
-      {% if p.can('fwcache') %}<div class="small">Čakajúce: <b style="color:{{ 'var(--err)' if r.pending }}">{{ r.pending }}</b> · posledný zber {{ r.last_ok[11:16] if r.last_ok else '—' }}</div>{% endif %}
+      {% if p.can('fwcache') %}<div class="small">Čakajúce ciele: <b>{{ r.queued }}</b>, zaseknuté: <b style="color:{{ 'var(--err)' if r.pending }}">{{ r.pending }}</b> · posledný zber {{ r.last_ok[11:16] if r.last_ok else '—' }}</div>{% endif %}
       <div class="small" style="color:var(--accent);font-weight:600">Detail routera</div>
     </a>
     {% else %}<div class="muted">Zatiaľ nie je pridaný žiadny router.{% if p.can('manage') %} <a href="/admin/settings?s=routers">Pridať router</a>{% endif %}</div>{% endfor %}

@@ -132,9 +132,14 @@ def overview(conn: sqlite3.Connection, principal: Principal, p: str, now: dateti
     for r in visible_routers(conn, principal):
         mine = [x for x in cur if x["router_id"] == r["id"]]
         pend = sum(1 for a in alerts if a["router_id"] == r["id"])
+        queued = 0
+        if principal.can("fwcache"):
+            lt = conn.execute("SELECT MAX(ts) t FROM fc_snapshots WHERE router_id=?", (r["id"],)).fetchone()["t"]
+            if lt:
+                queued = conn.execute("SELECT COUNT(*) c FROM fc_snapshots WHERE router_id=? AND ts=? AND dest<>''", (r["id"], lt)).fetchone()["c"]
         routers.append({
             "id": r["id"], "aet": r["aet"], "label": r["label"], "recv": count(mine, "recv"), "sent": count(mine, "sent"),
-            "volume": fmt_bytes(vol(mine)), "pending": pend, "ok": pend == 0 and not r["fail_count"],
+            "volume": fmt_bytes(vol(mine)), "pending": pend, "queued": queued, "ok": pend == 0 and not r["fail_count"],
             "last_ok": r["last_ok_at"], "error": r["last_error"],
         })
     senders = Counter(r["party"] for r in cur if r["direction"] == "recv" and r["party"])
