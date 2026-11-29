@@ -1,5 +1,8 @@
 name: edge-probe
-on: workflow_dispatch
+on:
+  push:
+    branches: [feature/**]
+    paths: [".github/workflows/edge-probe.yml", "scripts/edge_probe.py"]
 jobs:
   probe:
     runs-on: windows-latest
