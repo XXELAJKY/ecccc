@@ -281,7 +281,8 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             users = []
             for u in c.execute("SELECT * FROM users ORDER BY username"):
                 sc = c.execute("SELECT s.router_id, s.site, r.aet FROM user_scopes s JOIN routers r ON r.id=s.router_id WHERE s.user_id=?", (u["id"],)).fetchall()
-                users.append({**dict(u), "scopes": {s["router_id"]: [] for s in sc}, "scope_rows": [dict(s) for s in sc]})
+                users.append({**dict(u), "scopes": {s["router_id"]: [] for s in sc}, "scope_rows": [dict(s) for s in sc],
+                              "lang": get_setting(c, f"lang_user_{u['id']}") or ""})
                 for s in sc:
                     users[-1]["scopes"][s["router_id"]].append(s["site"] or "")
             routers = [dict(r) for r in c.execute("SELECT id,aet FROM routers ORDER BY aet")]
@@ -309,6 +310,13 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             audit(c, pr.name, "roles_update", ", ".join(f"{r}:{len(cfg[r]['perms'])}{'*' if cfg[r]['scoped'] else ''}" for r in ROLES if r != "admin"))
         return back("/admin/users", msg="Oprávnenia rolí boli uložené.")
 
+    def save_user_lang(c, uid: int, form) -> None:
+        code = str(form.get("lang", ""))
+        if code in i18n.LANGS:
+            set_setting(c, f"lang_user_{uid}", code)
+        else:  # prázdne = predvolený jazyk servera
+            c.execute("DELETE FROM settings WHERE key=?", (f"lang_user_{uid}",))
+
     def save_scopes(c, uid: int, form) -> None:
         c.execute("DELETE FROM user_scopes WHERE user_id=?", (uid,))
         for r in c.execute("SELECT id FROM routers").fetchall():
@@ -335,6 +343,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             cur = c.execute("INSERT INTO users(username,display_name,pw_hash,role,email,created_at) VALUES(?,?,?,?,?,?)",
                             (username, display_name, hash_password(password), role, email, now_str()))
             save_scopes(c, cur.lastrowid, form)
+            save_user_lang(c, cur.lastrowid, form)
             audit(c, pr.name, "user_create", f"{username} ({role})")
         return back("/admin/users", msg="Používateľ bol vytvorený.")
 
@@ -362,6 +371,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                     return back("/admin/users", err=prob)
                 c.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_password(pw), uid))
             save_scopes(c, uid, form)
+            save_user_lang(c, uid, form)
             audit(c, pr.name, "user_update", f"{u['username']} -> {role}")
         return back("/admin/users", msg="Zmeny boli uložené.")
 

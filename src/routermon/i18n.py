@@ -14,6 +14,8 @@ DEFAULT_LANG = "sk"
 
 # slovenský text: (česky, anglicky)
 T: dict[str, tuple[str, str]] = {
+    "Jazyk používateľa": ("Jazyk uživatele", "User language"),
+    "Podľa servera": ("Podle serveru", "Server default"),
     "PODPORA": ("PODPORA", "SUPPORT"),
     "ePACS – podpora": ("ePACS – podpora", "ePACS – support"),
     "› ePACS – podpora": ("› ePACS – podpora", "› ePACS – support"),

@@ -63,3 +63,23 @@ def test_create_user_with_router_assignment(env):
     assert cl.post("/login", data={"username": "praha", "password": "Dlhe-heslo-12345"}, follow_redirects=False).status_code == 303
     assert cl.get("/routers/router-b").status_code == 200
     assert cl.get("/routers/router-a").status_code == 404
+
+
+def test_user_language_on_create_and_update(env):
+    from routermon.db import get_setting
+    app, _ = env
+    ad = make_client(app, "admin")
+    tok = csrf_of(ad)
+    r = ad.post("/admin/users/create", data={"csrf": tok, "username": "novy", "role": "laborant", "password": "Dlhe-heslo-12345", "lang": "cs"}, follow_redirects=False)
+    assert r.status_code == 303
+    cl = TestClient(app, base_url="https://testserver")
+    assert cl.post("/login", data={"username": "novy", "password": "Dlhe-heslo-12345"}, follow_redirects=False).status_code == 303
+    assert "Odhlásit" in cl.get("/").text  # česky hneď po prvom prihlásení
+    with app.state.db.connect() as c:
+        uid = c.execute("SELECT id FROM users WHERE username='novy'").fetchone()["id"]
+    ad.post(f"/admin/users/{uid}/update", data={"csrf": tok, "role": "laborant", "active": "on", "lang": "en"}, follow_redirects=False)
+    with app.state.db.connect() as c:
+        assert get_setting(c, f"lang_user_{uid}") == "en"
+    ad.post(f"/admin/users/{uid}/update", data={"csrf": tok, "role": "laborant", "active": "on", "lang": ""}, follow_redirects=False)
+    with app.state.db.connect() as c:
+        assert not get_setting(c, f"lang_user_{uid}")
