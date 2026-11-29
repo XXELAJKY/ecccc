@@ -89,6 +89,26 @@ class FixtureDriver:
         return "Fixture: pripojenie nie je potrebné"
 
 
+def _in_fresh_thread(fn, *args):
+    """Playwright Sync API nesmie bežať vo vlákne, kde už beží asyncio slučka; každý beh preto dostane nové vlákno."""
+    import threading
+
+    box: dict = {}
+
+    def run():
+        try:
+            box["v"] = fn(*args)
+        except BaseException as e:  # noqa: BLE001
+            box["e"] = e
+
+    t = threading.Thread(target=run, name="playwright-run", daemon=True)
+    t.start()
+    t.join()
+    if "e" in box:
+        raise box["e"]
+    return box["v"]
+
+
 class PlaywrightDriver:
     """Prihlási sa do webu routera v headless Chromium a prečíta tabuľky zobrazené na stránke."""
 
@@ -135,10 +155,26 @@ class PlaywrightDriver:
             raise
         return pw, browser, page
 
+    USER_INPUT = ("input:visible:not([type=password]):not([type=hidden]):not([type=checkbox]):not([type=radio])"
+                  ":not([type=submit]):not([type=button]):not([type=image])")
+
+    def _describe_inputs(self, page) -> str:
+        try:
+            items = page.evaluate("""() => Array.from(document.querySelectorAll('input,button,iframe')).slice(0, 12).map(e =>
+                e.tagName.toLowerCase() + '[type=' + (e.getAttribute('type') || '') + ',name=' + (e.getAttribute('name') || '')
+                + ',id=' + (e.id || '') + ',visible=' + !!(e.offsetWidth || e.offsetHeight) + ']')""")
+            return "; ".join(items) or "bez poli"
+        except Exception:  # noqa: BLE001
+            return "?"
+
     def _login(self, page, router: dict, password: str) -> None:
         page.goto(router["base_url"], wait_until="domcontentloaded")
-        page.wait_for_selector("input[type=password]")
-        page.locator("input[type=text]").first.fill(router["username"])
+        try:
+            page.wait_for_selector("input[type=password]")
+            page.locator(self.USER_INPUT).first.fill(router["username"], timeout=min(self.timeout_ms, 15000))
+        except Exception as e:
+            raise DriverError("Prihlasovaciu stranku routera sa nepodarilo vyplnit (nenasiel som pole pre meno/heslo). "
+                              f"Na stranke su: {self._describe_inputs(page)}") from e
         page.fill("input[type=password]", password)
         btn = page.get_by_role("button", name="Login")
         if btn.count():
@@ -159,6 +195,9 @@ class PlaywrightDriver:
         page.wait_for_timeout(900)
 
     def check_login(self, router: dict, password: str) -> str:
+        return _in_fresh_thread(self._check_login, router, password)
+
+    def _check_login(self, router: dict, password: str) -> str:
         pw, browser, page = self._launch()
         try:
             self._login(page, router, password)
@@ -168,6 +207,9 @@ class PlaywrightDriver:
             pw.stop()
 
     def fetch(self, router: dict, password: str) -> Snapshot:
+        return _in_fresh_thread(self._fetch, router, password)
+
+    def _fetch(self, router: dict, password: str) -> Snapshot:
         pw, browser, page = self._launch()
         snap = Snapshot()
         try:
