@@ -198,17 +198,17 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
 
     # ---- prehľad a detail ------------------------------------------------------------------
     @app.get("/", response_class=HTMLResponse)
-    def home(request: Request, p: str = "7d"):
+    def home(request: Request, p: str = "today"):
         pr = need(request, "stats")
         with db.connect() as c:
             data = stats.overview(c, pr, p, datetime.now())
         return render(request, "overview.html", pr, active="overview", d=data, show_volume=pr.can("volume"))
 
     @app.get("/routers/{aet}", response_class=HTMLResponse)
-    def router_detail(request: Request, aet: str, tab: str = "recv", p: str = "7d", page: int = 1, q: str = "", dir: str = "recv"):
+    def router_detail(request: Request, aet: str, tab: str = "recv", p: str = "today", page: int = 1, q: str = "", dir: str = "recv"):
         pr = need(request, "transfers")
         dir = dir if dir in ("recv", "sent") else "recv"
-        p = p if p in stats.PERIODS else "7d"
+        p = p if p in stats.PERIODS else "today"
         if tab in ("fc", "log") and not pr.can("fwcache"):
             tab = "recv"
         if tab not in ("recv", "sent", "senders", "fc", "log"):

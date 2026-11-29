@@ -237,3 +237,12 @@ def test_aux_modalities_not_in_overview_mix(env):
         d = overview(c, Principal("a", "admin"), "7d", __import__("datetime").datetime.now())
     keys = {m["k"] for m in d["mods"]}
     assert keys == {"MR"}
+
+
+def test_default_period_is_today(env):
+    app, _ = env
+    cl = make_client(app, "lab")
+    # 3 prenosy z fixture su 1-3 hodiny stare; pri 'Dnes' sa zobrazia len tie z dneska, 7d ich zobrazi vsetky
+    assert cl.get("/").status_code == 200 and cl.get("/routers/router-a").status_code == 200
+    assert "Prijaté (Dnes)" in cl.get("/routers/router-a").text
+    assert "Prijaté (7 dní)" in cl.get("/routers/router-a?p=7d").text

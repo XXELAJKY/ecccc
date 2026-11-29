@@ -92,7 +92,7 @@ def _delta(cur: int, prev: int) -> str:
 
 
 def overview(conn: sqlite3.Connection, principal: Principal, p: str, now: datetime) -> dict:
-    p = p if p in PERIODS else "7d"
+    p = p if p in PERIODS else "today"
     start, end = period_bounds(p, now)
     span = end - start
     ids = all_router_ids(conn)
