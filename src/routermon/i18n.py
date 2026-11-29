@@ -316,6 +316,42 @@ T: dict[str, tuple[str, str]] = {
          "Each user can change the language in the top bar (SK / CZ / EN); e-mails are always sent in the language set here."),
 }
 
+_RENAMED = {
+    'Routery, e-mail, server, API': ('ePACS routery, e-mail, server, API', ('ePACS routery, e-mail, server, API', 'ePACS routers, e-mail, server, API')),
+    'Routery, e-mail, server a API': ('ePACS routery, e-mail, server a API', ('ePACS routery, e-mail, server a API', 'ePACS routers, e-mail, server and API')),
+    'Prehľad prenosov všetkých routerov': ('Prehľad prenosov všetkých ePACS routerov', ('Přehled přenosů všech ePACS routerů', 'Transfers across all ePACS routers')),
+    'Routery (AET)': ('ePACS routery (AET)', ('ePACS routery (AET)', 'ePACS routers (AET)')),
+    'Detail routera': ('Detail ePACS routera', ('Detail ePACS routeru', 'ePACS router detail')),
+    'Pridať router': ('Pridať ePACS router', ('Přidat ePACS router', 'Add ePACS router')),
+    'Routery': ('ePACS routery', ('ePACS routery', 'ePACS routers')),
+    'Routery (ePACS instancie)': ('ePACS routery', ('ePACS routery', 'ePACS routers')),
+    'Adresa webu routera': ('Adresa webu ePACS routera', ('Adresa webu ePACS routeru', 'ePACS router web address')),
+    'Zásielka čaká dlhšie ako limit routera': ('Zásielka čaká dlhšie ako limit ePACS routera', ('Zásilka čeká déle než limit ePACS routeru', 'Delivery waits longer than the ePACS router limit')),
+    'Router alebo prihlásenie nedostupné': ('ePACS router alebo prihlásenie nedostupné', ('ePACS router nebo přihlášení nedostupné', 'ePACS router or login unavailable')),
+    'nič nepridelené – nevidí žiadny router': ('nič nepridelené – nevidí žiadny ePACS router', ('nic nepřiděleno – nevidí žádný ePACS router', 'nothing assigned – sees no ePACS router')),
+    'Pridelené routery a pracoviská': ('Pridelené ePACS routery a pracoviská', ('Přidělené ePACS routery a pracoviště', 'Assigned ePACS routers and sites')),
+    'Pridelené routery': ('Pridelené ePACS routery', ('Přidělené ePACS routery', 'Assigned ePACS routers')),
+    'Najprv pridaj router v Nastaveniach.': ('Najprv pridaj ePACS router v Nastaveniach.', ('Nejprve přidej ePACS router v Nastavení.', 'Add an ePACS router in Settings first.')),
+    'Rola vidí iba routery a pracoviská pridelené v zozname používateľov.': ('Rola vidí iba ePACS routery a pracoviská pridelené v zozname používateľov.', ('Role vidí pouze ePACS routery a pracoviště přidělená v seznamu uživatelů.', 'The role sees only the ePACS routers and sites assigned in the user list.')),
+    'Zatiaľ nie je pridaný žiadny router.': ('Zatiaľ nie je pridaný žiadny ePACS router.', ('Zatím není přidán žádný ePACS router.', 'No ePACS router has been added yet.')),
+    'Detail routera a zoznam prenosov': ('Detail ePACS routera a zoznam prenosov', ('Detail ePACS routeru a seznam přenosů', 'ePACS router detail and transfer list')),
+    'Logy routera': ('Logy ePACS routera', ('Logy ePACS routeru', 'ePACS router logs')),
+    'Vyplň AET a adresu webu routera (http:// alebo https://).': ('Vyplň AET a adresu webu ePACS routera (http:// alebo https://).', ('Vyplň AET a adresu webu ePACS routeru (http:// nebo https://).', 'Enter the AET and the ePACS router web address (http:// or https://).')),
+    'Router s týmto AET už existuje.': ('ePACS router s týmto AET už existuje.', ('ePACS router s tímto AET již existuje.', 'An ePACS router with this AET already exists.')),
+    'Router bol uložený.': ('ePACS router bol uložený.', ('ePACS router byl uložen.', 'ePACS router saved.')),
+    'Router bol odstránený aj s jeho údajmi.': ('ePACS router bol odstránený aj s jeho údajmi.', ('ePACS router byl odstraněn i s jeho daty.', 'ePACS router deleted together with its data.')),
+    'Router sa nenašiel.': ('ePACS router sa nenašiel.', ('ePACS router nebyl nalezen.', 'ePACS router not found.')),
+    "pracoviská oddeľ čiarkou, prázdne = všetky pracoviská routera": ("pracoviská oddeľ čiarkou, prázdne = všetky pracoviská ePACS routera", ("pracoviště odděl čárkou, prázdné = všechna pracoviště ePACS routeru", "separate sites with commas, empty = all sites of the ePACS router")),
+}
+for _old, (_new, _tr) in _RENAMED.items():
+    T.pop(_old, None)
+    T[_new] = _tr
+# dlhé vety s pracoviskami routera (zmena textu v šablóne)
+for _k in list(T):
+    if "pracoviská routera" in _k:
+        _cs, _en = T.pop(_k)
+        T[_k.replace("pracoviská routera", "pracoviská ePACS routera")] = (_cs.replace("pracoviště routeru", "pracoviště ePACS routeru"), _en.replace("sites of the router", "sites of the ePACS router"))
+
 # vzory pre vety s premennými: (regex nad slovenským textom, česká šablóna, anglická šablóna)
 _P = [
     (r"(.*?)(\d+) záznamov(.*)", r"\1\2 záznamů\3", r"\1\2 records\3"),
@@ -358,11 +394,11 @@ _P = [
     (r"(\d+) štúdií? čaká (.+)", r"\1 studií čeká \2", r"\1 studies waiting \2"),
     (r"(\d+) dní", r"\1 dní", r"\1 days"),
     (r"(\S+): (\d+) štúdií čaká (.+)", r"\1: \2 studií čeká \3", r"\1: \2 studies waiting \3"),
-    (r"Router (.+) je nedostupný alebo prihlásenie zlyháva: (.*)", r"Router \1 je nedostupný nebo přihlášení selhává: \2", r"Router \1 is unreachable or login fails: \2"),
+    (r"ePACS router (.+) je nedostupný alebo prihlásenie zlyháva: (.*)", r"ePACS router \1 je nedostupný nebo přihlášení selhává: \2", r"ePACS router \1 is unreachable or login fails: \2"),
     (r"Uložené\. Zmena sa prejaví po reštarte služby; pri novom porte uprav pravidlo firewallu \((.*)\)\.",
      r"Uloženo. Změna se projeví po restartu služby; při novém portu uprav pravidlo firewallu (\1).",
      r"Saved. The change takes effect after the service restarts; for a new port also adjust the firewall rule (\1)."),
-    (r"› Routery › (.+)", r"› Routery › \1", r"› Routers › \1"),
+    (r"› ePACS routery › (.+)", r"› ePACS routery › \1", r"› ePACS routers › \1"),
     (r"Heslo musí mať aspoň (\d+) znakov\.", r"Heslo musí mít alespoň \1 znaků.", r"The password must have at least \1 characters."),
 ]
 PATTERNS = [(re.compile(r"^" + p + r"$", re.S), cs, en) for p, cs, en in _P if cs]

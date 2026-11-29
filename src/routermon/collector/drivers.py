@@ -179,7 +179,7 @@ class PlaywrightDriver:
             page.wait_for_selector("input[type=password]")
             page.locator(self.USER_INPUT).first.fill(router["username"], timeout=min(self.timeout_ms, 15000))
         except Exception as e:
-            raise DriverError("Prihlasovaciu stranku routera sa nepodarilo vyplnit (nenasiel som pole pre meno/heslo). "
+            raise DriverError("Prihlasovaciu stranku ePACS routera sa nepodarilo vyplnit (nenasiel som pole pre meno/heslo). "
                               f"Na stranke su: {self._describe_inputs(page)}") from e
         page.fill("input[type=password]", password)
         btn = page.get_by_role("button", name="Login")

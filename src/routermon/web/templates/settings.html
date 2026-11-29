@@ -1,19 +1,19 @@
 {% extends "base.html" %}
 {% block title %}Nastavenia · ePACS Monitor{% endblock %}
 {% block content %}
-<div class="row"><div><div class="small muted"><a href="/">Prehľad</a> › Správa</div><h1>Routery, e-mail, server a API</h1></div></div>
+<div class="row"><div><div class="small muted"><a href="/">Prehľad</a> › Správa</div><h1>ePACS routery, e-mail, server a API</h1></div></div>
 <div class="card flush"><div class="tabs">
-  {% for k, l in [('routers','Routery'),('email','E-mail (SMTP SSL)'),('server','Server a certifikát'),('api','API a RSS')] %}<a href="/admin/settings?s={{ k }}" class="{{ 'on' if s == k }}">{{ l }}</a>{% endfor %}
+  {% for k, l in [('routers','ePACS routery'),('email','E-mail (SMTP SSL)'),('server','Server a certifikát'),('api','API a RSS')] %}<a href="/admin/settings?s={{ k }}" class="{{ 'on' if s == k }}">{{ l }}</a>{% endfor %}
 </div></div>
 
 {% if s == 'routers' %}
-<section class="card flush"><div class="hd">Routery (ePACS instancie)</div>
+<section class="card flush"><div class="hd">ePACS routery</div>
   <div class="tbl"><table><thead><tr><th>AET</th><th>Adresa</th><th>Login</th><th>Stav</th><th>Posledný zber</th></tr></thead><tbody>
   {% for r in routers %}<tr><td class="mono"><b>{{ r.aet }}</b></td><td class="mono">{{ r.base_url }}</td><td>{{ r.username }} · ••••••••</td>
     <td>{% if not r.enabled %}<span class="badge b-warn">Vypnutý</span>{% elif r.last_error %}<span class="badge b-err">Chyba</span> <span class="small muted">{{ r.last_error }}</span>{% elif r.last_ok_at %}<span class="badge b-ok">V poriadku</span>{% else %}<span class="badge b-warn">Čaká na zber</span>{% endif %}</td><td class="muted">{{ r.last_ok_at or '—' }}</td></tr>
   <tr><td colspan="5" style="padding:0"><details class="edit"><summary>Upraviť {{ r.aet }}</summary>
     <form method="post" action="/admin/routers/save" class="stack" style="padding:8px 0 14px"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ r.id }}">
-      <div class="fields"><label class="f">AET<input type="text" name="aet" value="{{ r.aet }}" class="mono"></label><label class="f" style="flex:2 1 320px">Adresa webu routera<input type="text" name="base_url" value="{{ r.base_url }}" class="mono"></label>
+      <div class="fields"><label class="f">AET<input type="text" name="aet" value="{{ r.aet }}" class="mono"></label><label class="f" style="flex:2 1 320px">Adresa webu ePACS routera<input type="text" name="base_url" value="{{ r.base_url }}" class="mono"></label>
         <label class="f">Popis<input type="text" name="label" value="{{ r.label }}"></label></div>
       <div class="fields"><label class="f">Login (len na čítanie)<input type="text" name="username" value="{{ r.username }}" autocomplete="off"></label><label class="f">Nové heslo (prázdne = bez zmeny)<input type="password" name="password" autocomplete="new-password"></label>
         <label class="f" style="flex:0 1 160px">Interval zberu (min)<input type="number" name="interval_min" value="{{ r.interval_min }}" min="1"></label><label class="f" style="flex:0 1 180px">Zaseknutie po (hodinách)<input type="text" name="stuck_hours" value="{{ r.stuck_hours }}"></label></div>
@@ -23,16 +23,16 @@
       {% if r.diag %}<details style="flex:1 1 100%"><summary class="small muted">Diagnostika posledného zberu (bez údajov o pacientoch)</summary><pre class="mono small" style="white-space:pre-wrap;user-select:all">{{ r.diag }}</pre></details>{% endif %}
       <form method="post" action="/admin/routers/{{ r.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Otestovať pripojenie</button></form>
       <form method="post" action="/admin/routers/{{ r.id }}/collect"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Spustiť zber teraz</button></form>
-      <form method="post" action="/admin/routers/{{ r.id }}/delete" onsubmit="return confirm('Odstrániť router aj s uloženými údajmi?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" type="submit">Odstrániť</button></form></div>
+      <form method="post" action="/admin/routers/{{ r.id }}/delete" onsubmit="return confirm('Odstrániť ePACS router aj s uloženými údajmi?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" type="submit">Odstrániť</button></form></div>
   </details></td></tr>{% endfor %}</tbody></table></div></section>
-<section class="card"><h2 style="margin-bottom:10px">Pridať router</h2>
+<section class="card"><h2 style="margin-bottom:10px">Pridať ePACS router</h2>
   <form method="post" action="/admin/routers/save" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
-    <div class="fields"><label class="f">AET<input type="text" name="aet" class="mono" placeholder="napr. router-d" required></label><label class="f" style="flex:2 1 320px">Adresa webu routera<input type="text" name="base_url" class="mono" placeholder="http://10.0.0.x/…/index.html" required></label>
+    <div class="fields"><label class="f">AET<input type="text" name="aet" class="mono" placeholder="napr. router-d" required></label><label class="f" style="flex:2 1 320px">Adresa webu ePACS routera<input type="text" name="base_url" class="mono" placeholder="http://10.0.0.x/…/index.html" required></label>
       <label class="f">Popis<input type="text" name="label"></label></div>
     <div class="fields"><label class="f">Login (účet len na čítanie)<input type="text" name="username" autocomplete="off"></label><label class="f">Heslo<input type="password" name="password" autocomplete="new-password"></label>
       <label class="f" style="flex:0 1 160px">Interval zberu (min)<input type="number" name="interval_min" value="2" min="1"></label><label class="f" style="flex:0 1 180px">Zaseknutie po (hodinách)<input type="text" name="stuck_hours" value="4"></label></div>
     <label class="c"><input type="checkbox" name="enabled" checked> Zber zapnutý</label>
-    <div><button class="btn pri" type="submit">Pridať router</button></div></form></section>
+    <div><button class="btn pri" type="submit">Pridať ePACS router</button></div></form></section>
 
 {% elif s == 'email' %}
 <section class="card"><h2 style="margin-bottom:10px">E-mailové notifikácie (SMTP, SSL)</h2>
@@ -51,8 +51,8 @@
           <select name="weekly_day" style="width:auto">{% for d in weekdays %}<option value="{{ loop.index0 }}" {{ 'selected' if smtp.weekly_day == loop.index0 }}>{{ d }}</option>{% endfor %}</select> o <input type="time" name="weekly_time" value="{{ smtp.weekly_time }}" style="width:110px"></label>
         <label class="c"><input type="checkbox" name="monthly" {{ 'checked' if smtp.monthly }}> Mesačný súhrn, 1. v mesiaci</label></div>
       <div style="flex:1 1 260px"><div class="small muted"><b>OKAMŽITÉ UPOZORNENIA</b></div>
-        <label class="c"><input type="checkbox" name="alert_stuck" {{ 'checked' if smtp.alert_stuck }}> Zásielka čaká dlhšie ako limit routera</label>
-        <label class="c"><input type="checkbox" name="alert_down" {{ 'checked' if smtp.alert_down }}> Router alebo prihlásenie nedostupné</label>
+        <label class="c"><input type="checkbox" name="alert_stuck" {{ 'checked' if smtp.alert_stuck }}> Zásielka čaká dlhšie ako limit ePACS routera</label>
+        <label class="c"><input type="checkbox" name="alert_down" {{ 'checked' if smtp.alert_down }}> ePACS router alebo prihlásenie nedostupné</label>
         <label class="c">Opakovať každých <input type="number" name="repeat_hours" value="{{ smtp.repeat_hours }}" min="1" style="width:80px"> hodín</label></div></div>
     <div class="small muted">E-maily neobsahujú mená pacientov.</div>
     <div><div class="small muted"><b>OVERENIE CERTIFIKÁTU POŠTOVÉHO SERVERA</b></div>

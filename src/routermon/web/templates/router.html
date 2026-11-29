@@ -2,7 +2,7 @@
 {% block title %}{{ r.aet }} · ePACS Monitor{% endblock %}
 {% block content %}
 <div class="row">
-  <div><div class="small muted"><a href="/">Prehľad</a> › Routery › {{ r.aet }}</div>
+  <div><div class="small muted"><a href="/">Prehľad</a> › ePACS routery › {{ r.aet }}</div>
     <div class="row" style="gap:10px"><h1 class="mono">{{ r.aet }}</h1>
       {% if card %}<span class="badge {{ 'b-ok' if card.ok else 'b-warn' }}">{{ 'V poriadku' if card.ok else 'Problém: ' ~ card.pending ~ ' upozornení' }}</span>{% endif %}</div>
     <div class="small muted">{{ r.label }}{{ ' · ' if r.label }}posledný zber {{ r.last_ok_at or '—' }}{% if r.last_error and p.can('fwcache') %} · <span style="color:var(--err)">{{ r.last_error }}</span>{% endif %}</div></div>

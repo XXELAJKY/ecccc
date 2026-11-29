@@ -147,7 +147,7 @@ def collect_router(db: Database, cfg: Config, vault: Vault, router_id: int, driv
             r = c.execute("SELECT * FROM routers WHERE id=?", (router_id,)).fetchone()
             if r["fail_count"] >= FAIL_ALERT_AFTER:
                 _upsert_alert(c, router_id, "router_down", "router", "error",
-                              f"Router {r['aet']} je nedostupný alebo prihlásenie zlyháva: {msg}", now_str())
+                              f"ePACS router {r['aet']} je nedostupný alebo prihlásenie zlyháva: {msg}", now_str())
         log.warning("Zber %s zlyhal: %s", router["aet"], msg)
         return f"chyba: {msg}"
     with db.connect() as c:

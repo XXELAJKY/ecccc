@@ -2,7 +2,7 @@
 {% block title %}Prehľad · ePACS Monitor{% endblock %}
 {% block content %}
 <div class="row">
-  <div><div class="small muted">Prehľad</div><h1>Prehľad prenosov všetkých routerov</h1></div>
+  <div><div class="small muted">Prehľad</div><h1>Prehľad prenosov všetkých ePACS routerov</h1></div>
   <div class="seg grow" role="group" aria-label="Obdobie">
     {% for k, label in d.periods.items() %}<a href="/?p={{ k }}" class="{{ 'on' if k == d.p }}">{{ label }}</a>{% endfor %}
   </div>
@@ -33,7 +33,7 @@
 </div>
 
 <section class="card">
-  <div class="row" style="margin-bottom:10px"><h2>Routery (AET)</h2><span class="small muted">Kliknutím otvoríš detail s prenosmi</span></div>
+  <div class="row" style="margin-bottom:10px"><h2>ePACS routery (AET)</h2><span class="small muted">Kliknutím otvoríš detail s prenosmi</span></div>
   <div class="grid3">
     {% for r in d.routers %}
     <a href="/routers/{{ r.aet }}" class="card" style="background:var(--pane);color:inherit;display:flex;flex-direction:column;gap:8px;text-decoration:none">
@@ -44,9 +44,9 @@
         {% if show_volume %}<div><div class="small muted">Objem</div><b>{{ r.volume }}</b></div>{% endif %}
       </div>
       {% if p.can('fwcache') %}<div class="small">Čakajúce ciele: <b>{{ r.queued }}</b>, zaseknuté: <b style="color:{{ 'var(--err)' if r.pending }}">{{ r.pending }}</b> · posledný zber {{ r.last_ok[11:16] if r.last_ok else '—' }}</div>{% endif %}
-      <div class="small" style="color:var(--accent);font-weight:600">Detail routera</div>
+      <div class="small" style="color:var(--accent);font-weight:600">Detail ePACS routera</div>
     </a>
-    {% else %}<div class="muted">Zatiaľ nie je pridaný žiadny router.{% if p.can('manage') %} <a href="/admin/settings?s=routers">Pridať router</a>{% endif %}</div>{% endfor %}
+    {% else %}<div class="muted">Zatiaľ nie je pridaný žiadny ePACS router.{% if p.can('manage') %} <a href="/admin/settings?s=routers">Pridať ePACS router</a>{% endif %}</div>{% endfor %}
   </div>
 </section>
 

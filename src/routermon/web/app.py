@@ -132,7 +132,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
     def get_router(conn, aet: str, p: Principal):
         r = conn.execute("SELECT * FROM routers WHERE aet=?", (aet,)).fetchone()
         if not r or r["id"] not in p.router_ids([r["id"]]):
-            raise HTTPException(404, "Router sa nenašiel.")
+            raise HTTPException(404, "ePACS router sa nenašiel.")
         return r
 
     # ---- chyby a hlavičky ------------------------------------------------------------------
@@ -238,8 +238,8 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         return render(request, "router.html", pr, active="router:" + aet, r=dict(r), card=card, tab=tab, period=p, periods=stats.PERIODS, q=" ".join(q.split())[:80], dir=dir,
                       fc_count=fc_count, show_volume=pr.can("volume"), **extra)
 
-    PERM_ROWS = [("stats", "Prehľad štatistík"), ("transfers", "Detail routera a zoznam prenosov"), ("names", "Mená pacientov"),
-                 ("volume", "Objemy dát"), ("fwcache", "Forward cache"), ("logs", "Logy routera"), ("mail", "E-mailové upozornenia"),
+    PERM_ROWS = [("stats", "Prehľad štatistík"), ("transfers", "Detail ePACS routera a zoznam prenosov"), ("names", "Mená pacientov"),
+                 ("volume", "Objemy dát"), ("fwcache", "Forward cache"), ("logs", "Logy ePACS routera"), ("mail", "E-mailové upozornenia"),
                  ("export", "API a RSS"), ("manage", "Správa (používatelia, nastavenia)")]
 
     def about_qr_path() -> Path:
@@ -467,7 +467,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         check_csrf(request, str(f.get("csrf", "")))
         aet = str(f.get("aet", "")).strip()
         if not aet or not str(f.get("base_url", "")).startswith(("http://", "https://")):
-            return back("/admin/settings?s=routers", err="Vyplň AET a adresu webu routera (http:// alebo https://).")
+            return back("/admin/settings?s=routers", err="Vyplň AET a adresu webu ePACS routera (http:// alebo https://).")
         rid = str(f.get("id", ""))
         vals = (aet, str(f.get("label", "")).strip(), str(f.get("base_url", "")).strip(), str(f.get("username", "")).strip(),
                 max(1, int(f.get("interval_min") or 2)), max(0.1, float(str(f.get("stuck_hours") or 4).replace(",", "."))), 1 if f.get("enabled") else 0)
@@ -478,11 +478,11 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                     c.execute("UPDATE routers SET password_enc=? WHERE id=?", (vault.encrypt(str(f["password"])), int(rid)))
             else:
                 if c.execute("SELECT 1 FROM routers WHERE aet=?", (aet,)).fetchone():
-                    return back("/admin/settings?s=routers", err="Router s týmto AET už existuje.")
+                    return back("/admin/settings?s=routers", err="ePACS router s týmto AET už existuje.")
                 c.execute("INSERT INTO routers(aet,label,base_url,username,interval_min,stuck_hours,enabled,password_enc,created_at) VALUES(?,?,?,?,?,?,?,?,?)",
                           (*vals, vault.encrypt(str(f.get("password", ""))), now_str()))
             audit(c, pr.name, "router_save", aet)
-        return back("/admin/settings?s=routers", msg="Router bol uložený.")
+        return back("/admin/settings?s=routers", msg="ePACS router bol uložený.")
 
     @app.post("/admin/routers/{rid}/delete")
     def router_delete(request: Request, rid: int, csrf: str = Form("")):
@@ -491,7 +491,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         with db.connect() as c:
             c.execute("DELETE FROM routers WHERE id=?", (rid,))
             audit(c, pr.name, "router_delete", str(rid))
-        return back("/admin/settings?s=routers", msg="Router bol odstránený aj s jeho údajmi.")
+        return back("/admin/settings?s=routers", msg="ePACS router bol odstránený aj s jeho údajmi.")
 
     @app.post("/admin/routers/{rid}/test")
     def router_test(request: Request, rid: int, csrf: str = Form("")):
