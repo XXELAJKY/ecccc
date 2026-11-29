@@ -61,8 +61,8 @@ def now_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-# Pomocné objekty (SR, PR, DOC) sú súčasťou štúdie MR a neposielajú sa samostatne - do štatistík sa nepočítajú.
-AUX_MODALITIES = frozenset({"SR", "PR", "DOC"})
+# Pomocné objekty (SR, PR, DOC, XC) sú súčasťou štúdie MR a neposielajú sa samostatne - do štatistík sa nepočítajú.
+AUX_MODALITIES = frozenset({"SR", "PR", "DOC", "XC"})
 
 
 def aux_only(mods) -> int:
