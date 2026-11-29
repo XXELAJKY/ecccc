@@ -117,6 +117,7 @@
 <div class="split">
 <section class="card" style="flex:3 1 560px;display:flex;flex-direction:column;gap:10px"><h2>API (JSON)</h2>
   <div class="small">Prístup cez hlavičku <span class="mono">Authorization: Bearer &lt;token&gt;</span>. Token dedí oprávnenia svojej roly (marketing nikdy nedostane mená pacientov).</div>
+  <div class="small">Úplná adresa: <span class="mono">{{ base_url }}/api/v1/…</span>, napr. <span class="mono">{{ base_url }}/api/v1/routers</span></div>
   <pre class="code">GET /api/v1/me
 GET /api/v1/routers
 GET /api/v1/routers/{aet}/stats?p=today|7d|30d|year
@@ -125,6 +126,7 @@ GET /api/v1/routers/{aet}/forward-cache
 GET /api/v1/alerts</pre></section>
 <section class="card" style="flex:2 1 380px;display:flex;flex-direction:column;gap:10px"><h2>RSS</h2>
   <div class="small">Kanály pre čítačky a monitoring. Odkaz obsahuje token, neobsahujú mená pacientov.</div>
+  <div class="small">Úplná adresa má tvar <span class="mono">{{ base_url }}/rss/…?token=&lt;token&gt;</span>, napr. <span class="mono" style="word-break:break-all">{{ base_url }}/rss/alerts.xml?token=&lt;token&gt;</span>. Token vytvor nižšie v zozname tokenov; čítačka musí dôverovať certifikátu servera.</div>
   <pre class="code">/rss/alerts.xml?token=…
 /rss/summary.xml?token=…
 /rss/router/{aet}.xml?token=…</pre></section></div>

@@ -225,6 +225,11 @@ T: dict[str, tuple[str, str]] = {
     "RSS": ("RSS", "RSS"),
     "Kanály pre čítačky a monitoring. Odkaz obsahuje token, neobsahujú mená pacientov.":
         ("Kanály pro čtečky a monitoring. Odkaz obsahuje token, neobsahují jména pacientů.", "Feeds for readers and monitoring. The link contains a token; no patient names are included."),
+    "Úplná adresa:": ("Úplná adresa:", "Full address:"),
+    ", napr.": (", např.", ", e.g."),
+    "Úplná adresa má tvar": ("Úplná adresa má tvar", "The full address looks like"),
+    ". Token vytvor nižšie v zozname tokenov; čítačka musí dôverovať certifikátu servera.":
+        (". Token vytvoř níže v seznamu tokenů; čtečka musí důvěřovat certifikátu serveru.", ". Create a token in the token list below; the reader must trust the server certificate."),
     "Tokeny": ("Tokeny", "Tokens"),
     "Rola": ("Role", "Role"),
     "Vytvorený": ("Vytvořen", "Created"),

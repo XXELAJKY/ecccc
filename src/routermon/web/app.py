@@ -455,7 +455,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             about = {"url": get_setting(c, "about_link_url") or "", "text": get_setting(c, "about_link_text") or ""}
             ui_lang = i18n.norm_lang(get_setting(c, "ui_lang"))
             mail_lang = i18n.norm_lang(get_setting(c, "mail_lang") or get_setting(c, "ui_lang"))
-        return render(request, "settings.html", pr, active="settings", s=s, routers=routers, smtp=smtp_view, tokens=tokens,
+        return render(request, "settings.html", pr, active="settings", s=s, routers=routers, base_url=f"https://{cfg.hostname}:{cfg.port}", smtp=smtp_view, tokens=tokens,
                       cert=certs.describe(cfg), cfg=cfg, token_roles=[r for r in ROLES if r not in DEFAULT_SCOPED], new_token=new_token,
                       smtp_err=smtp_err["value"] if smtp_err else "", weekdays=stats.WEEKDAYS,
                       ui_lang=ui_lang, mail_lang=mail_lang, about=about, has_qr=about_qr_path().exists())
