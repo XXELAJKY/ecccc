@@ -108,9 +108,12 @@ function Invoke-Checked([string]$Exe, [string[]]$Args2, [string]$What) {
     if ($LASTEXITCODE -ne 0) { throw "$What zlyhalo (kod $LASTEXITCODE). Detail: $script:LogFile" }
 }
 
-function Set-DataAcl([string]$Dir) {
+function Set-DataAcl([string]$Dir, [bool]$AlsoLocalService = $false) {
     # Iba SYSTEM a Administrators; ostatni nemaju pristup k heslam, kluclom ani databaze.
-    & icacls.exe $Dir /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' | Out-Null
+    # Ak sluzba bezi pod uctom LOCAL SERVICE (kvoli Edge/Chrome), ma pravo zapisu aj tento ucet.
+    $grants = @('*S-1-5-18:(OI)(CI)F', '*S-1-5-32-544:(OI)(CI)F')
+    if ($AlsoLocalService) { $grants += '*S-1-5-19:(OI)(CI)M' }
+    & icacls.exe $Dir /inheritance:r /grant:r @grants | Out-Null
     if ($LASTEXITCODE -ne 0) { Write-Log 'Nastavenie ACL na datovy adresar zlyhalo' 'WARN' }
 }
 
@@ -140,11 +143,11 @@ function Wait-Health([int]$Port, [int]$TimeoutSec = 60) {
     return $false
 }
 
-function Register-RunTask([string]$RunCmd, [string]$Dir) {
+function Register-RunTask([string]$RunCmd, [string]$Dir, [string]$UserId = 'SYSTEM') {
     Unregister-ScheduledTask -TaskName $script:TaskName -Confirm:$false -ErrorAction SilentlyContinue
     $action = New-ScheduledTaskAction -Execute $RunCmd -WorkingDirectory $Dir
     $trigger = New-ScheduledTaskTrigger -AtStartup
-    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $principal = New-ScheduledTaskPrincipal -UserId $UserId -LogonType ServiceAccount -RunLevel Highest
     $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
         -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $script:TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $set `

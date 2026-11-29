@@ -135,7 +135,12 @@ try {
         if ($LASTEXITCODE -ne 0) { throw "Vytvorenie administratora zlyhalo: $out" }
         $creds = ($out | Where-Object { $_ -match '^ADMIN_PASSWORD=' }) -replace '^ADMIN_PASSWORD=', ''
     }
-    Set-DataAcl $DataDir
+    # Edge a Chrome pod uctom SYSTEM nefunguju (koncia kodom 1002); sluzba preto pri nich bezi ako LOCAL SERVICE.
+    # Chromium stiahnuty Playwrightom funguje aj pod SYSTEM.
+    $cfgNow = Get-Content $cfgPath -Raw | ConvertFrom-Json
+    $useSystemBrowser = [bool]$cfgNow.browser_executable
+    $runAs = if ($useSystemBrowser) { 'NT AUTHORITY\LOCAL SERVICE' } else { 'SYSTEM' }
+    Set-DataAcl $DataDir $useSystemBrowser
 
     # ---- 6) spustac, firewall, uloha -----------------------------------------------------------
     $runCmd = Join-Path $InstallDir 'run.cmd'
@@ -159,8 +164,8 @@ try {
         ConvertTo-Json | Set-Content -Path (Join-Path $InstallDir 'install-info.json') -Encoding UTF8
 
     if ($SkipFirewall) { Write-Log 'Firewall preskoceny (-SkipFirewall)' 'WARN' } else { Set-FirewallRule $Port }
-    Register-RunTask $runCmd $InstallDir
-    Write-Log "Naplanovana uloha '$script:TaskName' (spusta sa pri starte systemu, ucet SYSTEM, automaticky restart)" 'OK'
+    Register-RunTask $runCmd $InstallDir $runAs
+    Write-Log "Naplanovana uloha '$script:TaskName' (spusta sa pri starte systemu, ucet $runAs, automaticky restart)" 'OK'
 
     if (-not $NoStart) {
         Start-ScheduledTask -TaskName $script:TaskName

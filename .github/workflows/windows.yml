@@ -86,6 +86,33 @@ jobs:
           Start-Sleep -Seconds 6
           if (Get-ScheduledTask -TaskName RouterMonitor -ErrorAction SilentlyContinue) { throw 'uloha po odinstalovani ostala' }
           if (Get-NetFirewallRule -DisplayName 'Router Monitor (HTTPS)' -ErrorAction SilentlyContinue) { throw 'firewall pravidlo ostalo' }
+      - name: Zber pod sluzbou s Edge (ucet LOCAL SERVICE) proti simulovanej stranke
+        shell: powershell
+        timeout-minutes: 15
+        run: |
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          $env:ROUTERMON_ADMIN_PASSWORD = 'Test-heslo-12345'
+          $inst = "$env:RUNNER_TEMP\rm2-install"; $data = "$env:RUNNER_TEMP\rm2-data"
+          & installer\install.ps1 -NonInteractive -Hostname localhost -Port 8448 -InstallDir $inst -DataDir $data -BrowserExecutable $edge
+          if ($LASTEXITCODE -ne 0) { Get-Content "$env:TEMP\routermon-install.log" -Tail 40; throw 'instalacia s Edge zlyhala' }
+          $who = (Get-ScheduledTask -TaskName RouterMonitor).Principal.UserId
+          Write-Host "Ucet ulohy: $who"
+          if ($who -notmatch 'LOCAL SERVICE|S-1-5-19') { throw "ocakavany LOCAL SERVICE, je: $who" }
+          $py = Join-Path $inst 'venv\Scripts\python.exe'
+          $env:ROUTERMON_CONFIG = Join-Path $data 'config.json'
+          $mock = Start-Process $py -ArgumentList "$PWD\scripts\ci_collect_check.py", 'mock' -PassThru -WindowStyle Hidden
+          Start-Sleep -Seconds 3
+          & $py scripts\ci_collect_check.py seed
+          # sluzba si novy router vezme pri dalsom cykle zberu (do ~20 s) a zbiera pod uctom LOCAL SERVICE
+          $env:WAIT = '240'
+          & $py scripts\ci_collect_check.py check
+          $rc = $LASTEXITCODE
+          Get-CimInstance Win32_Process -Filter "Name='python.exe'" | ForEach-Object { $o = Invoke-CimMethod -InputObject $_ -MethodName GetOwner; "$($_.ProcessId) $($o.User) $($_.CommandLine)" } | Select-String 'routermon'
+          Get-ChildItem "$data\logs" | ForEach-Object { "== $($_.Name)"; Get-Content $_.FullName -Tail 15 }
+          Stop-Process -Id $mock.Id -Force -ErrorAction SilentlyContinue
+          & installer\uninstall.ps1 -InstallDir $inst -RemoveData
+          Start-Sleep -Seconds 6
+          if ($rc -ne 0) { throw 'zber pod LOCAL SERVICE s Edge nefunguje' }
       - name: Zostavenie grafickeho instalatora
         shell: pwsh
         run: installer\inno\build.ps1
