@@ -98,3 +98,19 @@ def test_wrong_password_sets_error_and_alert(router, tmp_path):
         evaluate_alerts(c, r, __import__("datetime").datetime.now())
         a = c.execute("SELECT kind FROM alerts WHERE resolved_at IS NULL").fetchall()
         assert [x["kind"] for x in a] == ["router_down"], "po 3 zlyhaniach sa čaká upozornenie router_down"
+
+
+def test_failed_launch_does_not_poison_thread(cfg):
+    """Po zlyhanom spustení prehliadača nesmie ďalší pokus v tom istom vlákne skončiť chybou asyncio slučky."""
+    import dataclasses
+    from routermon.collector.drivers import PlaywrightDriver
+
+    bad = dataclasses.replace(cfg, browser_executable="/nonexistent/browser")
+    d = PlaywrightDriver(bad, timeout_ms=5000)
+    errs = []
+    for _ in range(2):
+        try:
+            d._launch()
+        except Exception as e:  # noqa: BLE001
+            errs.append(str(e))
+    assert len(errs) == 2 and not any("asyncio" in e for e in errs)

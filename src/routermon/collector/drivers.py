@@ -107,17 +107,32 @@ class PlaywrightDriver:
             import os
             os.environ.setdefault("PLAYWRIGHT_BROWSERS_PATH", self.cfg.browsers_path)
         pw = sync_playwright().start()
-        kw: dict = {"headless": True}
-        if self.cfg.browser_executable:
-            kw["executable_path"] = self.cfg.browser_executable
-        elif self.cfg.browser_channel:
-            kw["channel"] = self.cfg.browser_channel
-        if self.cfg.browser_args:
-            kw["args"] = list(self.cfg.browser_args)
-        browser = pw.chromium.launch(**kw)
-        ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 1700, "height": 1100})
-        page = ctx.new_page()
-        page.set_default_timeout(self.timeout_ms)
+        browser = None
+        try:
+            kw: dict = {"headless": True}
+            if self.cfg.browser_executable:
+                kw["executable_path"] = self.cfg.browser_executable
+            elif self.cfg.browser_channel:
+                kw["channel"] = self.cfg.browser_channel
+            if self.cfg.browser_args:
+                kw["args"] = list(self.cfg.browser_args)
+            browser = pw.chromium.launch(**kw)
+            ctx = browser.new_context(ignore_https_errors=True, viewport={"width": 1700, "height": 1100})
+            page = ctx.new_page()
+            page.set_default_timeout(self.timeout_ms)
+        except BaseException:
+            # Bez zastavenia ostáva v tomto vlákne bežať slučka Playwrightu a každý ďalší zber
+            # skončí chybou "Playwright Sync API inside the asyncio loop".
+            try:
+                if browser:
+                    browser.close()
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                pw.stop()
+            except Exception:  # noqa: BLE001
+                pass
+            raise
         return pw, browser, page
 
     def _login(self, page, router: dict, password: str) -> None:
