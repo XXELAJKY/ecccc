@@ -1,6 +1,7 @@
 """SQLite úložisko."""
-from __future__ import re
-import annotations
+from __future__ import annotations
+
+import re
 
 import sqlite3
 from contextlib import contextmanager
