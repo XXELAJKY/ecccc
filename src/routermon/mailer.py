@@ -116,7 +116,7 @@ def build_summary(conn: sqlite3.Connection, days: int, now: datetime) -> tuple[s
         "SELECT a.message, r.aet FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL ORDER BY a.first_seen"
     ).fetchall()
     label = "denný" if days == 1 else "týždenný" if days == 7 else "mesačný"
-    subject = f"Router Monitor: {label} súhrn {now.strftime('%d. %m. %Y')}"
+    subject = f"ePACS Monitor: {label} súhrn {now.strftime('%d. %m. %Y')}"
     body = [f"Súhrn za posledných {days} dní.", "", *lines, ""]
     body += [f"Zaseknuté / upozornenia ({len(alerts)}):", *[f"- {a['aet']}: {a['message']}" for a in alerts]] if alerts else ["Bez upozornení."]
     body += ["", "Správa neobsahuje mená pacientov."]
@@ -157,7 +157,7 @@ def process(conn: sqlite3.Connection, vault: Vault, now: datetime) -> None:
             if not a["notified_at"] or (now - datetime.strptime(a["notified_at"], "%Y-%m-%d %H:%M:%S")).total_seconds() >= s["repeat_hours"] * 3600:
                 due.append(a)
         if due:
-            subj = f"Router Monitor: upozornenie ({len(due)})"
+            subj = f"ePACS Monitor: upozornenie ({len(due)})"
             text = "\n".join(f"- {a['aet']}: {a['message']}" for a in due) + "\n\nSpráva neobsahuje mená pacientov."
             send_mail(s, vault, subj, text)
             for a in due:

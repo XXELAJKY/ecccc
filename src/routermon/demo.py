@@ -41,14 +41,16 @@ def seed_demo(db: Database, cfg: Config, vault: Vault, password: str) -> None:
         c.execute("INSERT OR IGNORE INTO log_events(router_id,ts,level,source,message,dest,reason,uniq) VALUES(?,?,?,?,?,?,?,?)",
                   (r1, now_str(), "ERROR", "DcmCStoreForwardPlugin", "Error creating association to [dest-1.example@10.0.0.20:2380]", "dest-1.example",
                    "called-AE-title-not-recognized", "demo-log-1"))
-        for uname, role in [("admin", "admin"), ("laborant", "laborant"), ("marketing", "marketing"), ("ekonom", "ekonom"), ("recepcia", "recepcia")]:
+        for uname, role in [("admin", "admin"), ("laborant", "laborant"), ("marketing", "marketing"), ("ekonom", "ekonom"), ("lekar", "lekar"), ("recepcia", "recepcia")]:
             if not c.execute("SELECT 1 FROM users WHERE username=?", (uname,)).fetchone():
                 c.execute("INSERT INTO users(username,display_name,pw_hash,role,created_at) VALUES(?,?,?,?,?)",
                           (uname, uname.capitalize() + " (ukážka)", hash_password(password), role, now_str()))
-        rec = c.execute("SELECT id FROM users WHERE username='recepcia'").fetchone()["id"]
-        if not c.execute("SELECT 1 FROM user_scopes WHERE user_id=?", (rec,)).fetchone():
-            c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (rec, r1, "site-1.example"))
-            c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (rec, r1, "site-2.example"))
+        for uname in ("recepcia", "lekar"):
+            rec = c.execute("SELECT id FROM users WHERE username=?", (uname,)).fetchone()["id"]
+            if not c.execute("SELECT 1 FROM user_scopes WHERE user_id=?", (rec,)).fetchone():
+                c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (rec, r1, "site-1.example"))
+                if uname == "recepcia":
+                    c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (rec, r1, "site-2.example"))
     from .collector.service import evaluate_alerts
     with db.connect() as c:
         for r in c.execute("SELECT * FROM routers").fetchall():

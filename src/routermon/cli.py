@@ -64,7 +64,7 @@ def cmd_demo(a, cfg):
     db.init()
     pw = a.password or generate_password()
     seed_demo(db, cfg, Vault(cfg), pw)
-    print("Demo používatelia: admin, laborant, marketing, ekonom, recepcia; heslo:", pw)
+    print("Demo používatelia: admin, laborant, marketing, ekonom, lekar, recepcia; heslo:", pw)
 
 
 def main(argv=None) -> None:

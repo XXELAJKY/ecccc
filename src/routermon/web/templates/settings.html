@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Nastavenia · Router Monitor{% endblock %}
+{% block title %}Nastavenia · ePACS Monitor{% endblock %}
 {% block content %}
 <div class="row"><div><div class="small muted"><a href="/">Prehľad</a> › Správa</div><h1>Routery, e-mail, server a API</h1></div></div>
 <div class="card flush"><div class="tabs">
@@ -42,7 +42,7 @@
       <label class="f" style="flex:1 1 200px">Zabezpečenie<select name="security"><option value="ssl" {{ 'selected' if smtp.security == 'ssl' }}>SSL/TLS (implicitné, port 465)</option><option value="starttls" {{ 'selected' if smtp.security == 'starttls' }}>STARTTLS (port 587)</option></select></label>
       <label class="f">Používateľ<input type="text" name="user" value="{{ smtp.user }}" autocomplete="off"></label>
       <label class="f">Heslo {{ '(uložené, prázdne = bez zmeny)' if smtp.has_password }}<input type="password" name="password" autocomplete="new-password"></label></div>
-    <div class="fields"><label class="f" style="flex:1 1 280px">Odosielateľ (From)<input type="text" name="sender" value="{{ smtp.sender }}" placeholder="Router Monitor &lt;monitor@example.local&gt;"></label>
+    <div class="fields"><label class="f" style="flex:1 1 280px">Odosielateľ (From)<input type="text" name="sender" value="{{ smtp.sender }}" placeholder="ePACS Monitor &lt;monitor@example.local&gt;"></label>
       <label class="f" style="flex:2 1 340px">Príjemcovia (oddelené čiarkou)<input type="text" name="recipients" value="{{ smtp.recipients_txt }}"></label></div>
     <div class="split" style="gap:24px"><div style="flex:1 1 260px"><div class="small muted"><b>SÚHRN</b></div>
         <label class="c"><input type="checkbox" name="daily" {{ 'checked' if smtp.daily }}> Denný súhrn o <input type="time" name="daily_time" value="{{ smtp.daily_time }}" style="width:110px"></label>

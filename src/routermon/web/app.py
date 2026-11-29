@@ -22,7 +22,7 @@ from ..collector.service import age_text, collect_router, latest_fc
 from ..collector.drivers import make_driver
 from ..config import Config, save_config
 from ..db import Database, audit, now_str
-from ..security import (PERMS, ROLE_LABELS, ROLES, Principal, Vault, generate_password, hash_password, hash_token,
+from ..security import (ALL_PERMS, PERMS, DEFAULT_SCOPED, default_role_config, load_role_config, save_role_config, ROLE_LABELS, ROLES, Principal, Vault, generate_password, hash_password, hash_token,
                         new_api_token, password_problem, read_session, sign_session, verify_password)
 
 BASE = Path(__file__).parent
@@ -39,7 +39,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
     db.init()
     vault = Vault(cfg)
     templates = Jinja2Templates(directory=str(BASE / "templates"))
-    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="Router Monitor", version=__version__)
+    app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None, title="ePACS Monitor", version=__version__)
     app.mount("/static", StaticFiles(directory=str(BASE / "static")), name="static")
     key = vault.session_key
     throttle: dict[str, list[float]] = {}
@@ -55,14 +55,17 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         if not u:
             return None
         scopes = [(s["router_id"], s["site"]) for s in conn.execute("SELECT router_id,site FROM user_scopes WHERE user_id=?", (u["id"],))]
-        return Principal(name=u["display_name"] or u["username"], role=u["role"], user_id=u["id"], scopes=scopes)
+        rc = load_role_config(conn).get(u["role"])
+        return Principal(name=u["display_name"] or u["username"], role=u["role"], user_id=u["id"], scopes=scopes,
+                         perms=rc["perms"] if rc else None, scoped_flag=rc["scoped"] if rc else None)
 
     def principal_from_token(conn, raw: str) -> Principal | None:
         row = conn.execute("SELECT * FROM api_tokens WHERE token_hash=? AND revoked=0", (hash_token(raw),)).fetchone()
         if not row:
             return None
         conn.execute("UPDATE api_tokens SET last_used=? WHERE id=?", (now_str(), row["id"]))
-        return Principal(name=f"token:{row['name']}", role=row["role"], via_token=True)
+        rc = load_role_config(conn).get(row["role"])
+        return Principal(name=f"token:{row['name']}", role=row["role"], via_token=True, perms=rc["perms"] if rc else None)
 
     def identify(request: Request, allow_query_token: bool = False) -> Principal | None:
         with db.connect() as c:
@@ -218,6 +221,10 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         return render(request, "router.html", pr, active="router:" + aet, r=dict(r), card=card, tab=tab, period=p, periods=stats.PERIODS, q=" ".join(q.split())[:80], dir=dir,
                       fc_count=fc_count, show_volume=pr.can("volume"), **extra)
 
+    PERM_ROWS = [("stats", "Prehľad štatistík"), ("transfers", "Detail routera a zoznam prenosov"), ("names", "Mená pacientov"),
+                 ("volume", "Objemy dát"), ("fwcache", "Forward cache"), ("logs", "Logy routera"), ("mail", "E-mailové upozornenia"),
+                 ("export", "API a RSS"), ("manage", "Správa (používatelia, nastavenia)")]
+
     # ---- správa používateľov ---------------------------------------------------------------
     @app.get("/admin/users", response_class=HTMLResponse)
     def users_page(request: Request):
@@ -230,7 +237,29 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                 for s in sc:
                     users[-1]["scopes"][s["router_id"]].append(s["site"] or "")
             routers = [dict(r) for r in c.execute("SELECT id,aet FROM routers ORDER BY aet")]
-        return render(request, "users.html", pr, active="users", users=users, routers=routers, roles=ROLES, perms=PERMS)
+            rcfg = load_role_config(c)
+        return render(request, "users.html", pr, active="users", users=users, routers=routers, roles=ROLES, rcfg=rcfg,
+                      perm_rows=PERM_ROWS, scoped_roles=[r for r in ROLES if rcfg[r]["scoped"]])
+
+    @app.post("/admin/roles")
+    async def roles_save(request: Request):
+        pr = need(request, "manage")
+        form = await request.form()
+        check_csrf(request, str(form.get("csrf", "")))
+        with db.connect() as c:
+            if form.get("reset"):
+                c.execute("DELETE FROM settings WHERE key='role_config'")
+                audit(c, pr.name, "roles_reset", "predvolené oprávnenia")
+                return back("/admin/users", msg="Oprávnenia rolí boli vrátené na predvolené.")
+            cfg = default_role_config()
+            for r in ROLES:
+                if r == "admin":
+                    continue
+                cfg[r]["perms"] = {k for k, _ in PERM_ROWS if k != "manage" and form.get(f"p_{r}_{k}")}
+                cfg[r]["scoped"] = bool(form.get(f"sc_{r}"))
+            save_role_config(c, cfg)
+            audit(c, pr.name, "roles_update", ", ".join(f"{r}:{len(cfg[r]['perms'])}{'*' if cfg[r]['scoped'] else ''}" for r in ROLES if r != "admin"))
+        return back("/admin/users", msg="Oprávnenia rolí boli uložené.")
 
     @app.post("/admin/users/create")
     def user_create(request: Request, csrf: str = Form(""), username: str = Form(...), display_name: str = Form(""), email: str = Form(""),
@@ -300,7 +329,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             tokens = [dict(t) for t in c.execute("SELECT id,name,role,created_at,last_used,revoked FROM api_tokens ORDER BY id DESC")]
             smtp_err = c.execute("SELECT value FROM settings WHERE key='smtp_last_error'").fetchone()
         return render(request, "settings.html", pr, active="settings", s=s, routers=routers, smtp=smtp_view, tokens=tokens,
-                      cert=certs.describe(cfg), cfg=cfg, token_roles=[r for r in ROLES if r != "recepcia"], new_token=new_token,
+                      cert=certs.describe(cfg), cfg=cfg, token_roles=[r for r in ROLES if r not in DEFAULT_SCOPED], new_token=new_token,
                       smtp_err=smtp_err["value"] if smtp_err else "", weekdays=stats.WEEKDAYS)
 
     @app.post("/admin/routers/save")
@@ -464,7 +493,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
     def token_create(request: Request, csrf: str = Form(""), name: str = Form(...), role: str = Form(...)):
         pr = need(request, "manage")
         check_csrf(request, csrf)
-        if role not in ROLES or role == "recepcia":
+        if role not in ROLES or role in DEFAULT_SCOPED:
             return back("/admin/settings?s=api", err="Neplatná rola tokenu.")
         raw, h = new_api_token()
         with db.connect() as c:
@@ -485,7 +514,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
     @app.get("/api/v1/me")
     def api_me(request: Request):
         p = need(request, html=False)
-        return {"name": p.name, "role": p.role, "permissions": sorted(PERMS[p.role])}
+        return {"name": p.name, "role": p.role, "permissions": sorted(x for x in ALL_PERMS if p.can(x))}
 
     @app.get("/api/v1/routers")
     def api_routers(request: Request):
@@ -552,14 +581,14 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         need(request, "fwcache", html=False)
         with db.connect() as c:
             rows = c.execute("SELECT a.id,r.aet,a.message,a.first_seen FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL ORDER BY a.first_seen DESC").fetchall()
-        return rss("Upozornenia Router Monitor", f"https://{cfg.hostname}:{cfg.port}/", [(f"{r['aet']}: {r['message']}", r["message"], f"alert-{r['id']}", _rfc(r["first_seen"])) for r in rows])
+        return rss("Upozornenia ePACS Monitor", f"https://{cfg.hostname}:{cfg.port}/", [(f"{r['aet']}: {r['message']}", r["message"], f"alert-{r['id']}", _rfc(r["first_seen"])) for r in rows])
 
     @app.get("/rss/summary.xml")
     def rss_summary(request: Request):
         need(request, "stats", html=False)
         with db.connect() as c:
             subject, text, _ = mailer.build_summary(c, 1, datetime.now())
-        return rss("Súhrn Router Monitor", f"https://{cfg.hostname}:{cfg.port}/", [(subject, text, "summary-" + datetime.now().strftime("%Y%m%d"), format_datetime(datetime.now().astimezone()))])
+        return rss("Súhrn ePACS Monitor", f"https://{cfg.hostname}:{cfg.port}/", [(subject, text, "summary-" + datetime.now().strftime("%Y%m%d"), format_datetime(datetime.now().astimezone()))])
 
     @app.get("/rss/router/{aet}.xml")
     def rss_router(request: Request, aet: str):

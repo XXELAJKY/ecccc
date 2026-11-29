@@ -1,5 +1,5 @@
 @echo off
-rem Router Monitor - instalator pre Windows (Server 2019/2022/2025, Windows 10/11).
+rem ePACS Monitor - instalator pre Windows (Server 2019/2022/2025, Windows 10/11).
 rem Spusti install.ps1 s ExecutionPolicy Bypass; ak nie su admin prava, vyziada si ich (UAC).
 rem Priklad: install.cmd -Hostname epacs-monitor.example.local -Port 8448
 setlocal

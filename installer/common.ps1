@@ -121,7 +121,7 @@ function Set-FirewallRule([int]$Port) {
     Get-NetFirewallRule -DisplayName $script:FwRule -ErrorAction SilentlyContinue | Remove-NetFirewallRule
     # Profil Any (Domain, Private, Public) a ziadne obmedzenie vzdialenej adresy => pristup z celej siete.
     New-NetFirewallRule -DisplayName $script:FwRule -Direction Inbound -Action Allow -Protocol TCP -LocalPort $Port `
-        -Profile Any -RemoteAddress Any -Description 'Pristup k webovemu rozhraniu Router Monitor' | Out-Null
+        -Profile Any -RemoteAddress Any -Description 'Pristup k webovemu rozhraniu ePACS Monitor' | Out-Null
     Write-Log "Firewall: povoleny prichodzi TCP $Port pre vsetky profily a siete" 'OK'
 }
 
@@ -151,7 +151,7 @@ function Register-RunTask([string]$RunCmd, [string]$Dir, [string]$UserId = 'SYST
     $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable `
         -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew
     Register-ScheduledTask -TaskName $script:TaskName -Action $action -Trigger $trigger -Principal $principal -Settings $set `
-        -Description 'Router Monitor (supervisor + web + zber)' | Out-Null
+        -Description 'ePACS Monitor (supervisor + web + zber)' | Out-Null
 }
 
 function Stop-RunTask {

@@ -3,14 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>{% block title %}Router Monitor{% endblock %}</title>
+<title>{% block title %}ePACS Monitor{% endblock %}</title>
 <link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
 <div class="shell">
   <header class="hdr">
     <div class="logo" aria-hidden="true"><i class="r"></i><i class="c"></i><i class="p"></i></div>
-    <div class="brand"><b>Via.Imagia</b><span>Router Monitor</span></div>
+    <div class="brand"><b>Via.Imagia</b><span>ePACS Monitor</span></div>
     {% if p and alert_count %}<div class="pill-h"><i></i>{{ alert_count }} {{ 'zaseknutá zásielka' if alert_count == 1 else 'upozornení' }}</div>{% endif %}
     {% if p %}<div class="who"><span>{{ p.name }} · {{ role_labels[p.role] }}</span>
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Odhlásiť</button></form></div>{% endif %}
@@ -32,7 +32,7 @@
       {% block content %}{% endblock %}
     </main>
   </div>
-  <footer class="foot"><span>Router Monitor</span><span class="grow">Verzia {{ version }} · © {{ year }} VIAIMAGIA.COM &amp; Claude</span></footer>
+  <footer class="foot"><span>ePACS Monitor</span><span class="grow">Verzia {{ version }} · © {{ year }} VIAIMAGIA.COM &amp; Claude</span></footer>
 </div>
 </body>
 </html>

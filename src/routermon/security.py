@@ -15,9 +15,9 @@ from cryptography.fernet import Fernet
 
 from .config import Config
 
-ROLES = ("admin", "laborant", "marketing", "ekonom", "recepcia")
+ROLES = ("admin", "laborant", "lekar", "marketing", "ekonom", "recepcia")
 ROLE_LABELS = {
-    "admin": "Admin", "laborant": "Laborant", "marketing": "Marketing",
+    "admin": "Admin", "laborant": "Laborant", "lekar": "Lekár", "marketing": "Marketing",
     "ekonom": "Ekonóm", "recepcia": "Recepcia",
 }
 # stats = prehľad, transfers = zoznam prenosov, names = mená pacientov, volume = objemy dát,
@@ -27,8 +27,40 @@ PERMS = {
     "laborant": {"stats", "transfers", "names", "volume", "fwcache", "logs", "mail"},
     "marketing": {"stats", "transfers", "export"},
     "ekonom": {"stats", "transfers", "volume", "export"},
+    "lekar": {"stats", "transfers", "names"},
     "recepcia": {"stats", "transfers", "names"},
 }
+ALL_PERMS = ("stats", "transfers", "names", "volume", "fwcache", "logs", "mail", "export", "manage")
+# roly, ktoré vidia len pridelené pracoviská (predvolene); upraviteľné v správe
+DEFAULT_SCOPED = frozenset({"recepcia", "lekar"})
+
+
+def default_role_config() -> dict[str, dict]:
+    return {r: {"perms": set(PERMS[r]), "scoped": r in DEFAULT_SCOPED} for r in ROLES}
+
+
+def load_role_config(conn) -> dict[str, dict]:
+    """Predvolené oprávnenia roly prepísané nastavením z DB (kľúč role_config). Admin je vždy plný a bez obmedzenia."""
+    import json
+    cfg = default_role_config()
+    row = conn.execute("SELECT value FROM settings WHERE key='role_config'").fetchone()
+    if row:
+        try:
+            saved = json.loads(row[0])
+        except ValueError:
+            saved = {}
+        for r, v in saved.items():
+            if r in cfg and r != "admin" and isinstance(v, dict):
+                cfg[r]["perms"] = {x for x in v.get("perms", []) if x in ALL_PERMS and x != "manage"} | (cfg[r]["perms"] & {"manage"})
+                cfg[r]["scoped"] = bool(v.get("scoped", cfg[r]["scoped"]))
+    cfg["admin"] = {"perms": set(ALL_PERMS), "scoped": False}
+    return cfg
+
+
+def save_role_config(conn, cfg: dict[str, dict]) -> None:
+    import json
+    out = {r: {"perms": sorted(v["perms"]), "scoped": bool(v["scoped"])} for r, v in cfg.items() if r != "admin"}
+    conn.execute("INSERT INTO settings(key,value) VALUES('role_config',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(out),))
 MIN_PASSWORD = 12
 
 
@@ -123,13 +155,18 @@ class Principal:
     user_id: int | None = None
     scopes: list[tuple[int, str | None]] = field(default_factory=list)  # (router_id, site|None)
     via_token: bool = False
+    perms: set | None = None          # z DB (load_role_config); None = predvolené
+    scoped_flag: bool | None = None
 
     def can(self, perm: str) -> bool:
-        return perm in PERMS.get(self.role, set())
+        p = self.perms if self.perms is not None else PERMS.get(self.role, set())
+        return perm in p
 
     @property
     def scoped(self) -> bool:
-        return self.role == "recepcia"
+        if self.via_token:
+            return False
+        return self.scoped_flag if self.scoped_flag is not None else self.role in DEFAULT_SCOPED
 
     def router_ids(self, all_ids: list[int]) -> list[int]:
         if not self.scoped:

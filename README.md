@@ -1,4 +1,4 @@
-# Router Monitor
+# ePACS Monitor
 
 Webová aplikácia, ktorá číta údaje z webových rozhraní DICOM routerov (história prenosov, Forward Cache, logy)
 a poskytuje prehľad štatistík, detail každého routera, upozornenia, RSS, JSON API a e-mailové súhrny.
@@ -66,3 +66,9 @@ Ovládač `fixture` (v `config.json` `"driver": "fixture"`) umožňuje vývoj be
 
 Pozri [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), časť „Známe obmedzenia“. Najdôležitejšie: zber z reálneho routera
 (DOM prehliadača) a inštalátor pre Windows neboli v tomto prostredí spustené.
+
+## Roly a oprávnenia
+
+Roly: admin, laborant, lekár, marketing, ekonóm, recepcia. V **Správa → Používatelia** je klikacia matica oprávnení (čo rola vidí) a prepínač
+„Vidí len pridelené pracoviská“ (predvolene recepcia a lekár). Routery a pracoviská sa prideľujú pri každom používateľovi
+(Upraviť). Admin má vždy všetko. „Obnoviť predvolené“ vráti pôvodné nastavenie.

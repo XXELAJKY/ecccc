@@ -1,4 +1,4 @@
-<# Odinstaluje Router Monitor. Data (databaza, certifikaty, konfiguracia) sa zachovaju, ak nie je zadane -RemoveData. #>
+<# Odinstaluje ePACS Monitor. Data (databaza, certifikaty, konfiguracia) sa zachovaju, ak nie je zadane -RemoveData. #>
 param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'RouterMonitor'),
     [switch]$RemoveData,

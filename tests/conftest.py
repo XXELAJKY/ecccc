@@ -34,10 +34,12 @@ def env(cfg):
             c.execute("INSERT INTO routers(aet,label,base_url,username,password_enc,created_at) VALUES(?,?,?,?,?,?)",
                       (aet, "", f"http://10.0.0.{i + 1}/x/index.html", "reader", vault.encrypt("secret"), now_str()))
         rid = c.execute("SELECT id FROM routers WHERE aet='router-a'").fetchone()["id"]
-        for uname, role in [("admin", "admin"), ("lab", "laborant"), ("mkt", "marketing"), ("eko", "ekonom"), ("rec", "recepcia")]:
+        for uname, role in [("admin", "admin"), ("lab", "laborant"), ("mkt", "marketing"), ("eko", "ekonom"), ("rec", "recepcia"), ("dr", "lekar")]:
             c.execute("INSERT INTO users(username,display_name,pw_hash,role,created_at) VALUES(?,?,?,?,?)", (uname, uname, hash_password(PW), role, now_str()))
         rec = c.execute("SELECT id FROM users WHERE username='rec'").fetchone()["id"]
         c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (rec, rid, "site-1.example"))
+        dr = c.execute("SELECT id FROM users WHERE username='dr'").fetchone()["id"]
+        c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (dr, rid, "site-2.example"))
         for n, (site, name) in enumerate([("site-1.example", "PACIENT-A Test"), ("site-2.example", "PACIENT-B Test"), ("site-1.example", "PACIENT-C Test")]):
             t = (now - timedelta(hours=n + 1)).strftime("%Y-%m-%d %H:%M:%S")
             c.execute("""INSERT INTO transfers(router_id,source,direction,party,started_at,ended_at,completed,patient_name,study_uid,

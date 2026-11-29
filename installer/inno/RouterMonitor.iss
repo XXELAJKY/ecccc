@@ -1,4 +1,4 @@
-; Graficky instalator Router Monitor (Inno Setup 6). Zostavenie: installer\inno\build.ps1
+; Graficky instalator ePACS Monitor (Inno Setup 6). Zostavenie: installer\inno\build.ps1
 ; Sprievodca zbiera nastavenia a potom spusti installer\install.ps1 (rovnaka logika ako konzolova instalacia).
 #ifndef AppVersion
   #define AppVersion "0.1.0"
@@ -7,9 +7,9 @@
 
 [Setup]
 AppId={{6B0C2A52-2E7B-4B53-9D5C-7A1F3C8E4D10}
-AppName=Router Monitor
+AppName=ePACS Monitor
 AppVersion={#AppVersion}
-AppPublisher=Router Monitor
+AppPublisher=ePACS Monitor
 DefaultDirName={autopf}\RouterMonitor
 DisableProgramGroupPage=yes
 PrivilegesRequired=admin
@@ -19,7 +19,7 @@ OutputBaseFilename=RouterMonitor-Setup-{#AppVersion}
 Compression=lzma2
 SolidCompression=yes
 WizardStyle=modern
-UninstallDisplayName=Router Monitor
+UninstallDisplayName=ePACS Monitor
 SetupLogging=yes
 
 [Languages]
@@ -35,7 +35,7 @@ Source: "{#Root}\config.example.json"; DestDir: "{tmp}\payload"; Flags: ignoreve
 Source: "{#Root}\README.md"; DestDir: "{tmp}\payload"; Flags: ignoreversion deleteafterinstall
 
 [Icons]
-Name: "{autoprograms}\Router Monitor (web)"; Filename: "https://localhost:{code:GetPort}/"
+Name: "{autoprograms}\ePACS Monitor (web)"; Filename: "https://localhost:{code:GetPort}/"
 
 [UninstallRun]
 Filename: "powershell.exe"; Parameters: "-NoProfile -ExecutionPolicy Bypass -File ""{app}\installer\uninstall.ps1"" -InstallDir ""{app}"" -KeepInstallDir{code:RemoveDataArg}"; Flags: runhidden waituntilterminated; RunOnceId: "RmUninstall"
@@ -125,7 +125,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 var Rc: Integer; Params: String;
 begin
   if CurStep = ssPostInstall then begin
-    WizardForm.StatusLabel.Caption := 'Inštalujem Router Monitor (Python, závislosti, prehliadač, služba)... môže trvať niekoľko minút.';
+    WizardForm.StatusLabel.Caption := 'Inštalujem ePACS Monitor (Python, závislosti, prehliadač, služba)... môže trvať niekoľko minút.';
     Params := '-NoProfile -ExecutionPolicy Bypass -File "' + ExpandConstant('{tmp}\payload\installer\install.ps1') + '"' +
       ' -NonInteractive -InstallDir "' + ExpandConstant('{app}') + '"' +
       ' -Hostname "' + Trim(PageNet.Values[0]) + '" -Port ' + Trim(PageNet.Values[1]) +
@@ -136,7 +136,7 @@ begin
     if not Exec('powershell.exe', Params, '', SW_HIDE, ewWaitUntilTerminated, Rc) or (Rc <> 0) then begin
       MsgBox('Inštalácia zlyhala (kód ' + IntToStr(Rc) + '). Podrobnosti: ' + GetEnv('TEMP') + '\routermon-install.log' + #13#10 +
         'Skúste inštaláciu spustiť znova alebo použite installer\install.cmd.', mbError, MB_OK);
-      RaiseException('Router Monitor: inštalácia zlyhala');
+      RaiseException('ePACS Monitor: inštalácia zlyhala');
     end;
     SetEnvironmentVariable('ROUTERMON_ADMIN_PASSWORD', '');
   end;

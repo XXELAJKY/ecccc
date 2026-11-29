@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-  Instalator Router Monitor pre Windows (Server 2019/2022/2025, Windows 10/11).
+  Instalator ePACS Monitor pre Windows (Server 2019/2022/2025, Windows 10/11).
 .DESCRIPTION
   Skontroluje prostredie a chybajuce casti si stiahne a nastavi: Python, virtualne prostredie, zavislosti,
   prehliadac Chromium pre zber, datovy adresar s obmedzenymi pravami, konfiguraciu, databazu, administratora,
@@ -31,7 +31,7 @@ try {
     Set-Content -Path $script:LogFile -Value '' -Encoding UTF8
     Assert-Admin
     if (-not $AdminPassword -and $env:ROUTERMON_ADMIN_PASSWORD) { $AdminPassword = $env:ROUTERMON_ADMIN_PASSWORD; $env:ROUTERMON_ADMIN_PASSWORD = '' }
-    Write-Log "Router Monitor - instalacia (log: $script:LogFile)"
+    Write-Log "ePACS Monitor - instalacia (log: $script:LogFile)"
 
     $repo = Split-Path -Parent $PSScriptRoot
     if (-not (Test-Path (Join-Path $repo 'src\routermon'))) { throw "Nenasiel som zdrojove subory aplikacie v $repo" }
