@@ -1,0 +1,28 @@
+name: edge-probe
+on: workflow_dispatch
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - run: pip install -e .
+      - name: Edge ako pouzivatel a ako SYSTEM
+        shell: powershell
+        run: |
+          $edge = "${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe"
+          Write-Host "Edge: $(Test-Path $edge)"; & $edge --version
+          $py = (Get-Command python).Source
+          Write-Host '=== ako pouzivatel ==='
+          & $py scripts\edge_probe.py $edge
+          Write-Host '=== ako SYSTEM (planovana uloha) ==='
+          $out = "$env:RUNNER_TEMP\probe-system.txt"
+          $cmd = "/c `"`"$py`" `"$PWD\scripts\edge_probe.py`" `"$edge`" > `"$out`" 2>&1`""
+          $a = New-ScheduledTaskAction -Execute 'cmd.exe' -Argument $cmd -WorkingDirectory $PWD
+          $pr = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+          Register-ScheduledTask -TaskName EdgeProbe -Action $a -Principal $pr | Out-Null
+          Start-ScheduledTask -TaskName EdgeProbe
+          $end = (Get-Date).AddMinutes(6)
+          while ((Get-Date) -lt $end -and (Get-ScheduledTask -TaskName EdgeProbe).State -eq 'Running') { Start-Sleep 5 }
+          Get-Content $out -ErrorAction SilentlyContinue
