@@ -115,3 +115,15 @@ def test_port_change_takes_effect_after_restart(running):
     assert wait_up(new_port), "server sa po zmene portu nespustil na novom porte"
     assert json.loads((tmp / "config.json").read_text())["port"] == new_port
     assert not wait_up(port, timeout=3)
+
+
+def test_plain_http_redirects_to_https(running):
+    port, proc, _ = running
+    for method, code in (("GET", b"301"), ("POST", b"308")):
+        s = socket.create_connection(("127.0.0.1", port), timeout=5)
+        s.sendall(f"{method} /admin/users?x=1 HTTP/1.1\r\nHost: monitor.example.local:{port}\r\n\r\n".encode())
+        data = s.recv(4096)
+        s.close()
+        assert data.startswith(b"HTTP/1.1 " + code), data
+        assert f"Location: https://monitor.example.local:{port}/admin/users?x=1".encode() in data
+    assert httpx.get(f"https://127.0.0.1:{port}/healthz", verify=False, timeout=5).status_code == 200  # HTTPS dalej funguje

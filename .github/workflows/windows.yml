@@ -75,6 +75,9 @@ jobs:
           $code = curl.exe -sk -b $env:TEMP\cj -c $env:TEMP\cj -d "username=admin&password=Test-heslo-12345" -o NUL -w "%{http_code}" https://127.0.0.1:8448/login
           Write-Host "Prihlasenie admina: HTTP $code"
           if ($code -ne '303') { throw 'prihlasenie admina nefunguje' }
+          $r = curl.exe -s -o NUL -w "%{http_code} %{redirect_url}" http://127.0.0.1:8448/admin/users
+          Write-Host "HTTP bez https: $r"
+          if ($r -ne 'HTTP 301 https://127.0.0.1:8448/admin/users'.Substring(5)) { throw 'presmerovanie HTTP na HTTPS nefunguje' }
           Get-ChildItem "$env:RUNNER_TEMP\rm-data\browsers" | Out-Host
           Write-Host '--- reinstalacia/aktualizacia nesmie zmazat data ---'
           & installer\update.ps1 -InstallDir "$env:RUNNER_TEMP\rm-install"
