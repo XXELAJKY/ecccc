@@ -141,6 +141,7 @@ try {
     $useSystemBrowser = [bool]$cfgNow.browser_executable
     $runAs = if ($useSystemBrowser) { 'NT AUTHORITY\LOCAL SERVICE' } else { 'SYSTEM' }
     Set-DataAcl $DataDir $useSystemBrowser
+    if ($useSystemBrowser) { Grant-ServiceReadAccess $InstallDir }
 
     # ---- 6) spustac, firewall, uloha -----------------------------------------------------------
     $runCmd = Join-Path $InstallDir 'run.cmd'
@@ -171,7 +172,7 @@ try {
         Start-ScheduledTask -TaskName $script:TaskName
         Write-Log 'Spustam sluzbu...'
         if (Wait-Health $Port 90) { Write-Log "Aplikacia odpoveda na https://127.0.0.1:$Port/healthz" 'OK' }
-        else { throw "Aplikacia neodpoveda. Pozri $DataDir\logs\app.log a $DataDir\logs\supervisor.log" }
+        else { Show-LogTail $DataDir; throw "Aplikacia neodpoveda. Pozri $DataDir\logs\app.log a $DataDir\logs\supervisor.log" }
     }
 
     Write-Host ''

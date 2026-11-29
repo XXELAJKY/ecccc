@@ -175,3 +175,29 @@ function Find-InstalledBrowser {
     }
     return $null
 }
+
+
+function Grant-ServiceReadAccess([string]$InstallDir) {
+    # Sluzba pod uctom LOCAL SERVICE musi precitat aj zakladny Python, na ktory odkazuje venv. Ak je nainstalovany
+    # len pre jedneho pouzivatela (C:\Users\...\Python313), LOCAL SERVICE ho nevidi a aplikacia sa nespusti.
+    $cfg = Join-Path $InstallDir 'venv\pyvenv.cfg'
+    if (-not (Test-Path $cfg)) { return }
+    $homeDir = $null
+    foreach ($line in (Get-Content $cfg)) { if ($line -match '^\s*home\s*=\s*(.+?)\s*$') { $homeDir = $Matches[1] } }
+    if (-not $homeDir -or -not (Test-Path $homeDir)) { return }
+    foreach ($d in @($homeDir, $InstallDir)) {
+        & icacls.exe $d /grant '*S-1-5-19:(OI)(CI)RX' /T /C /Q | Out-Null
+        if ($LASTEXITCODE -ne 0) { Write-Log "Nepodarilo sa nastavit citanie pre LOCAL SERVICE: $d" 'WARN' }
+        else { Write-Log "LOCAL SERVICE ma pravo citat: $d" 'OK' }
+    }
+}
+
+function Show-LogTail([string]$Dir) {
+    foreach ($n in 'app.log', 'supervisor.log') {
+        $f = Join-Path $Dir "logs\$n"
+        if (Test-Path $f) {
+            Write-Log "--- poslednych 25 riadkov $n ---" 'WARN'
+            Get-Content $f -Tail 25 | ForEach-Object { Write-Log "    $_" 'WARN' }
+        }
+    }
+}
