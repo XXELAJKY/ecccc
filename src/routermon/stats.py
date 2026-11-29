@@ -242,3 +242,34 @@ def _dur(sec: int | None) -> str:
     if sec is None:
         return ""
     return f"{sec // 60} min {sec % 60} s" if sec >= 60 else f"{sec} s"
+
+
+def export_stats(conn: sqlite3.Connection, principal: Principal, start: datetime, end: datetime, by: set[str],
+                 direction: str = "all", aet: str = "") -> list[dict]:
+    """Agregovane statistiky pre export (bez udajov o pacientoch). `by` obsahuje podmnožinu {day, org, mod}.
+    Pri rozdeleni podla modality sa studia s viacerymi modalitami zapocita do kazdej z nich."""
+    ids = all_router_ids(conn)
+    sc, sp = scope_sql(principal, ids)
+    where, params = f"{sc} AND started_at>=? AND started_at<?", [*sp, start.strftime(FMT), end.strftime(FMT)]
+    if direction in ("recv", "sent"):
+        where += " AND direction=?"
+        params.append(direction)
+    if aet:
+        where += " AND router_id=(SELECT id FROM routers WHERE aet=?)"
+        params.append(aet)
+    names = {r["id"]: r["aet"] for r in conn.execute("SELECT id, aet FROM routers")}
+    agg: dict[tuple, list[int]] = {}
+    for r in conn.execute(f"SELECT router_id,direction,party,started_at,modalities,images,size_bytes FROM transfers WHERE {where}", params):
+        mods = [""]
+        if "mod" in by:
+            mods = sorted({t for t in re.split(r"[\\,;/\s]+", (r["modalities"] or "").upper()) if t} - AUX_MODALITIES) or ["?"]
+        for m in mods:
+            key = (names.get(r["router_id"], ""), r["direction"], r["started_at"][:10] if "day" in by else "",
+                   (r["party"] or "?") if "org" in by else "", m)
+            a = agg.setdefault(key, [0, 0, 0])
+            a[0] += 1
+            a[1] += r["images"] or 0
+            a[2] += r["size_bytes"] or 0
+    show_volume = principal.can("volume")
+    return [{"router": k[0], "direction": k[1], "day": k[2], "org": k[3], "mod": k[4], "studies": v[0], "images": v[1],
+             "size_bytes": v[2] if show_volume else None} for k, v in sorted(agg.items(), key=lambda kv: (kv[0][2], kv[0][0], kv[0][1], kv[0][3], kv[0][4]))]

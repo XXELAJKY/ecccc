@@ -263,3 +263,21 @@ def test_send_stats_button(env, monkeypatch):
     r = cl.post("/admin/email/send-stats", data={"csrf": tok, "days": "1", "to": "zle"}, follow_redirects=False)
     assert "err=" in r.headers["location"] and len(sent) == 2
     assert make_client(app, "mkt").post("/admin/email/send-stats", data={"csrf": "x", "days": "1"}).status_code in (302, 303, 403)
+
+
+def test_export_stats_csv(env):
+    app, _ = env
+    cl = make_client(app, "admin")
+    assert "Export štatistík" in cl.get("/?p=30d").text
+    r = cl.get("/export/stats.csv?p=year&by=day&by=org&by=mod&dir=all")
+    assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
+    body = r.content.decode("utf-8-sig")
+    head = body.splitlines()[0]
+    assert "Deň" in head and "Organizácia" in head and "Modalita" in head and "Štúdií" in head
+    assert "patient" not in body.lower() and "uid" not in body.lower()
+    day = cl.get("/export/stats.csv?p=year&by=day&dir=recv").content.decode("utf-8-sig").splitlines()[0]
+    assert "Organizácia" not in day and "Deň" in day
+    assert cl.get("/export/stats.csv?date_from=2026-02-01&date_to=2026-01-01").status_code == 400
+    assert cl.get("/export/stats.csv?router=neexistuje").status_code == 404
+    assert make_client(app, "dr").get("/export/stats.csv", follow_redirects=False).status_code in (302, 303, 403)
+    assert make_client(app, None).get("/export/stats.csv", follow_redirects=False).status_code in (302, 303, 401)

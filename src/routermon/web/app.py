@@ -8,13 +8,13 @@ import os
 import secrets
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 from email.utils import format_datetime
 from pathlib import Path
 from urllib.parse import quote
 from xml.sax.saxutils import escape
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -205,6 +205,51 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             data = stats.overview(c, pr, p, datetime.now())
         return render(request, "overview.html", pr, active="overview", d=data, show_volume=pr.can("volume"))
 
+    @app.get("/export/stats.csv")
+    def export_stats_csv(request: Request, p: str = "7d", date_from: str = "", date_to: str = "", by: list[str] = Query(default=[]),
+                         dir: str = "all", router: str = ""):
+        pr = need(request, "export")
+        now = datetime.now()
+        try:
+            if date_from or date_to:
+                d1 = datetime.strptime(date_from or date_to, "%Y-%m-%d")
+                d2 = datetime.strptime(date_to or date_from, "%Y-%m-%d") + timedelta(days=1)
+                if d2 <= d1 or (d2 - d1).days > 800:
+                    raise ValueError
+                start, end = d1, d2
+            else:
+                start, end = stats.period_bounds(p if p in stats.PERIODS else "7d", now)
+        except ValueError:
+            raise HTTPException(400, "Neplatné obdobie.")
+        group = {x for x in by if x in ("day", "org", "mod")} or {"day"}
+        dir = dir if dir in ("recv", "sent") else "all"
+        lang = lang_of(request)
+        with db.connect() as c:
+            if router and router not in {r["aet"] for r in stats.visible_routers(c, pr)}:
+                raise HTTPException(404, "ePACS router sa nenašiel.")
+            rows = stats.export_stats(c, pr, start, end, group, dir, router)
+            audit(c, pr.name, "export_stats", f"{start:%Y-%m-%d}..{(end - timedelta(days=1)):%Y-%m-%d} {','.join(sorted(group))} {dir}")
+        H = {"sk": ("ePACS router", "Smer", "Deň", "Organizácia", "Modalita", "Štúdií", "Obrazov", "Objem (MB)"),
+             "cs": ("ePACS router", "Směr", "Den", "Organizace", "Modalita", "Studií", "Obrazů", "Objem (MB)"),
+             "en": ("ePACS router", "Direction", "Day", "Organization", "Modality", "Studies", "Images", "Volume (MB)")}[lang]
+        DIR = {"sk": {"recv": "prijaté", "sent": "odoslané"}, "cs": {"recv": "přijaté", "sent": "odeslané"}, "en": {"recv": "received", "sent": "sent"}}[lang]
+        show_volume = pr.can("volume")
+        cols = [0, 1] + [i for i, k in ((2, "day"), (3, "org"), (4, "mod")) if k in group] + [5, 6] + ([7] if show_volume else [])
+
+        def cell(v) -> str:
+            t = str(v)
+            if t[:1] in ("=", "+", "-", "@", "\t", "\r"):
+                t = "'" + t  # ochrana pred vkladanim vzorcov v tabulkovom kalkulatore
+            return '"' + t.replace('"', '""') + '"'
+        lines = [";".join(cell(H[i]) for i in cols)]
+        for r in rows:
+            full = [r["router"], DIR[r["direction"]], r["day"], r["org"], r["mod"], r["studies"], r["images"],
+                    "" if r["size_bytes"] is None else str(round(r["size_bytes"] / 1048576, 1)).replace(".", ",")]
+            lines.append(";".join(cell(full[i]) for i in cols))
+        name = f"epacs-statistiky-{start:%Y%m%d}-{(end - timedelta(days=1)):%Y%m%d}.csv"
+        return Response("\ufeff" + "\r\n".join(lines) + "\r\n", media_type="text/csv; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
     @app.get("/routers/{aet}", response_class=HTMLResponse)
     def router_detail(request: Request, aet: str, tab: str = "recv", p: str = "today", page: int = 1, q: str = "", dir: str = "recv"):
         pr = need(request, "transfers")
@@ -241,7 +286,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
 
     PERM_ROWS = [("stats", "Prehľad štatistík"), ("transfers", "Detail ePACS routera a zoznam prenosov"), ("names", "Mená pacientov"),
                  ("volume", "Objemy dát"), ("fwcache", "Forward cache"), ("logs", "Logy ePACS routera"), ("mail", "E-mailové upozornenia"),
-                 ("export", "API a RSS"), ("manage", "Správa (používatelia, nastavenia)")]
+                 ("export", "API, RSS a export štatistík"), ("manage", "Správa (používatelia, nastavenia)")]
 
     def about_qr_path() -> Path:
         for ext in ("png", "jpg", "gif", "webp"):

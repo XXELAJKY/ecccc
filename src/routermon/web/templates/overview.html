@@ -58,4 +58,21 @@
     <div class="row" style="gap:8px">{% for m in d.mods %}<span class="badge b-acc" style="font-size:13px;padding:6px 12px"><b>{{ m.k }}</b> {{ m.v }}</span>{% else %}<span class="muted">Žiadne údaje.</span>{% endfor %}</div>
   </section>
 </div>
+
+{% if p.can('export') %}
+<section class="card" style="margin-top:16px"><h2 style="margin-bottom:10px">Export štatistík (CSV)</h2>
+  <form method="get" action="/export/stats.csv" style="display:flex;flex-direction:column;gap:10px">
+    <div class="row" style="gap:14px;align-items:flex-end;flex-wrap:wrap">
+      <label class="f">Obdobie<select name="p">{% for k, label in d.periods.items() %}<option value="{{ k }}" {{ 'selected' if k == d.p }}>{{ label }}</option>{% endfor %}</select></label>
+      <label class="f">Od dňa<input type="date" name="date_from"></label>
+      <label class="f">Do dňa<input type="date" name="date_to"></label>
+      <label class="f">Smer<select name="dir"><option value="all">Prijaté aj odoslané</option><option value="recv">Prijaté</option><option value="sent">Odoslané</option></select></label>
+      <label class="f">ePACS router<select name="router"><option value="">Všetky</option>{% for r in d.routers %}<option value="{{ r.aet }}">{{ r.aet }}</option>{% endfor %}</select></label></div>
+    <div class="row" style="gap:16px;flex-wrap:wrap"><span class="small muted">Rozdeliť podľa:</span>
+      <label><input type="checkbox" name="by" value="day" checked> Dní</label>
+      <label><input type="checkbox" name="by" value="org" checked> Organizácií</label>
+      <label><input type="checkbox" name="by" value="mod" checked> Modalít</label></div>
+    <div class="small muted">Ak zadáte dátumy, obdobie sa ignoruje. Export neobsahuje údaje o pacientoch. Pri rozdelení podľa modalít sa štúdia s viacerými modalitami započíta do každej z nich.</div>
+    <div class="row"><button class="btn pri" type="submit">Stiahnuť CSV</button></div></form></section>
+{% endif %}
 {% endblock %}
