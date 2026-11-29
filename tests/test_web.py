@@ -246,3 +246,20 @@ def test_default_period_is_today(env):
     assert cl.get("/").status_code == 200 and cl.get("/routers/router-a").status_code == 200
     assert "Prijaté (Dnes)" in cl.get("/routers/router-a").text
     assert "Prijaté (7 dní)" in cl.get("/routers/router-a?p=7d").text
+
+
+def test_send_stats_button(env, monkeypatch):
+    from routermon import mailer
+    app, _ = env
+    sent = []
+    monkeypatch.setattr(mailer, "send_mail", lambda s, v, subj, text, html=None, to=None: sent.append((subj, to)))
+    cl = make_client(app, "admin")
+    tok = csrf_of(cl, "/admin/settings?s=email")
+    assert "Odoslať štatistiky" in cl.get("/admin/settings?s=email").text
+    r = cl.post("/admin/email/send-stats", data={"csrf": tok, "days": "7", "to": "a@firma.sk; b@firma.sk"}, follow_redirects=False)
+    assert "msg=" in r.headers["location"] and sent[-1][1] == ["a@firma.sk", "b@firma.sk"] and "týždenný" in sent[-1][0]
+    r = cl.post("/admin/email/send-stats", data={"csrf": tok, "days": "1", "to": ""}, follow_redirects=False)
+    assert "msg=" in r.headers["location"] and sent[-1][1] is None
+    r = cl.post("/admin/email/send-stats", data={"csrf": tok, "days": "1", "to": "zle"}, follow_redirects=False)
+    assert "err=" in r.headers["location"] and len(sent) == 2
+    assert make_client(app, "mkt").post("/admin/email/send-stats", data={"csrf": "x", "days": "1"}).status_code in (302, 303, 403)

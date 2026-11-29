@@ -68,7 +68,13 @@
     <div class="row"><input type="file" name="ca_file" accept=".crt,.cer,.pem" style="flex:1 1 260px"><button class="btn" type="submit">Nahrať CA certifikát</button>
       {% if smtp.ca_desc %}<button class="btn danger" type="submit" name="clear" value="1" formnovalidate>Odstrániť</button>{% endif %}</div>
     <div class="small muted">Nahrajte koreňový (príp. aj sprostredkujúci) certifikát internej CA, nie certifikát poštového servera.</div></form>
-  <form method="post" action="/admin/email/test" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Odoslať testovací e-mail</button></form></section>
+  <form method="post" action="/admin/email/test" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Odoslať testovací e-mail</button></form>
+  <form method="post" action="/admin/email/send-stats" style="margin-top:14px;display:flex;flex-direction:column;gap:8px"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <h3 style="margin:0;font-size:14px">Jednorazové odoslanie štatistík</h3>
+    <div class="row" style="gap:10px;align-items:flex-end;flex-wrap:wrap">
+      <label class="f">Obdobie<select name="days"><option value="1">Posledných 24 hodín</option><option value="7">Posledných 7 dní</option><option value="30">Posledných 30 dní</option></select></label>
+      <label class="f" style="flex:1 1 220px">Príjemca (prázdne = nastavení príjemcovia)<input type="text" name="to" placeholder="meno@firma.sk"></label>
+      <button class="btn pri" type="submit">Odoslať štatistiky</button></div></form></section>
 
 {% elif s == 'server' %}
 <section class="card"><h2 style="margin-bottom:10px">Stránka O aplikácii</h2>

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import re
 import hmac
 import os
 import secrets
@@ -567,6 +568,24 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         try:
             mailer.send_mail(s, vault, "[TEST] " + subject, text, html)
             return back("/admin/settings?s=email", msg="Testovací e-mail bol odoslaný.")
+        except Exception as e:  # noqa: BLE001
+            return back("/admin/settings?s=email", err=f"Odoslanie zlyhalo: {str(e)[:200]}")
+
+    @app.post("/admin/email/send-stats")
+    def email_send_stats(request: Request, csrf: str = Form(""), days: int = Form(1), to: str = Form("")):
+        pr = need(request, "manage")
+        check_csrf(request, csrf)
+        days = days if days in (1, 7, 30) else 1
+        rcpt = [x.strip() for x in re.split(r"[,;\s]+", to) if x.strip()]
+        if any("@" not in x or len(x) > 200 for x in rcpt):
+            return back("/admin/settings?s=email", err="Neplatná e-mailová adresa príjemcu.")
+        with db.connect() as c:
+            s = mailer.load_settings(c)
+            subject, text, html = mailer.build_summary(c, days, datetime.now())
+            audit(c, pr.name, "email_send_stats", f"{days}d")
+        try:
+            mailer.send_mail(s, vault, subject, text, html, to=rcpt or None)
+            return back("/admin/settings?s=email", msg="Štatistiky boli odoslané.")
         except Exception as e:  # noqa: BLE001
             return back("/admin/settings?s=email", err=f"Odoslanie zlyhalo: {str(e)[:200]}")
 
