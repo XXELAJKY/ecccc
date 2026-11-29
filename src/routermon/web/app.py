@@ -242,6 +242,67 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                  ("volume", "Objemy dát"), ("fwcache", "Forward cache"), ("logs", "Logy routera"), ("mail", "E-mailové upozornenia"),
                  ("export", "API a RSS"), ("manage", "Správa (používatelia, nastavenia)")]
 
+    def about_qr_path() -> Path:
+        for ext in ("png", "jpg", "gif", "webp"):
+            f = cfg.data / "branding" / f"about-qr.{ext}"
+            if f.exists():
+                return f
+        return cfg.data / "branding" / "about-qr.png"
+
+    def image_ext(raw: bytes) -> str | None:
+        if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+            return "png"
+        if raw.startswith(b"\xff\xd8\xff"):
+            return "jpg"
+        if raw[:6] in (b"GIF87a", b"GIF89a"):
+            return "gif"
+        if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            return "webp"
+        return None
+
+    TECH = ["Python", "FastAPI", "Uvicorn", "Jinja2", "SQLite", "Playwright", "cryptography", "Inno Setup", "GitHub Actions", "Claude (Anthropic)"]
+
+    @app.get("/about", response_class=HTMLResponse)
+    def about_page(request: Request):
+        pr = need(request)
+        with db.connect() as c:
+            url, text = get_setting(c, "about_link_url") or "", get_setting(c, "about_link_text") or ""
+        qr = about_qr_path().stat().st_mtime_ns if about_qr_path().exists() else ""
+        return render(request, "about.html", pr, active="about", tech=TECH, link_url=url, link_text=text, qr=qr)
+
+    @app.get("/about/qr")
+    def about_qr(request: Request):
+        need(request)
+        f = about_qr_path()
+        if not f.exists():
+            raise HTTPException(404)
+        kind = "image/png" if f.suffix == ".png" else "image/jpeg" if f.suffix == ".jpg" else "image/gif" if f.suffix == ".gif" else "image/webp"
+        return Response(f.read_bytes(), media_type=kind, headers={"Cache-Control": "private, max-age=3600"})
+
+    @app.post("/admin/about")
+    async def about_save(request: Request, csrf: str = Form(""), link_text: str = Form(""), link_url: str = Form(""),
+                         qr_file: UploadFile = File(None), qr_clear: str = Form("")):
+        pr = need(request, "manage")
+        check_csrf(request, csrf)
+        link_url = link_url.strip()
+        if link_url and not link_url.startswith(("https://", "http://")):
+            return back("/admin/settings?s=server", err="Odkaz musí začínať https:// alebo http://.")
+        for old in cfg.data.glob("branding/about-qr.*"):
+            if qr_clear or (qr_file is not None and qr_file.filename):
+                old.unlink(missing_ok=True)
+        if qr_file is not None and qr_file.filename:
+            raw = await qr_file.read()
+            ext = image_ext(raw)
+            if not ext or len(raw) > 500_000:
+                return back("/admin/settings?s=server", err="QR kód musí byť obrázok PNG, JPG, GIF alebo WebP do 500 kB.")
+            (cfg.data / "branding").mkdir(parents=True, exist_ok=True)
+            (cfg.data / "branding" / f"about-qr.{ext}").write_bytes(raw)
+        with db.connect() as c:
+            set_setting(c, "about_link_url", link_url)
+            set_setting(c, "about_link_text", link_text.strip()[:120])
+            audit(c, pr.name, "about_save", link_url[:80])
+        return back("/admin/settings?s=server", msg="Stránka O aplikácii bola uložená.")
+
     @app.get("/support", response_class=HTMLResponse)
     def support_page(request: Request):
         pr = need(request)
@@ -391,12 +452,13 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             smtp_view.pop("password_enc")
             tokens = [dict(t) for t in c.execute("SELECT id,name,role,created_at,last_used,revoked FROM api_tokens ORDER BY id DESC")]
             smtp_err = c.execute("SELECT value FROM settings WHERE key='smtp_last_error'").fetchone()
+            about = {"url": get_setting(c, "about_link_url") or "", "text": get_setting(c, "about_link_text") or ""}
             ui_lang = i18n.norm_lang(get_setting(c, "ui_lang"))
             mail_lang = i18n.norm_lang(get_setting(c, "mail_lang") or get_setting(c, "ui_lang"))
         return render(request, "settings.html", pr, active="settings", s=s, routers=routers, smtp=smtp_view, tokens=tokens,
                       cert=certs.describe(cfg), cfg=cfg, token_roles=[r for r in ROLES if r not in DEFAULT_SCOPED], new_token=new_token,
                       smtp_err=smtp_err["value"] if smtp_err else "", weekdays=stats.WEEKDAYS,
-                      ui_lang=ui_lang, mail_lang=mail_lang)
+                      ui_lang=ui_lang, mail_lang=mail_lang, about=about, has_qr=about_qr_path().exists())
 
     @app.post("/admin/routers/save")
     async def router_save(request: Request):

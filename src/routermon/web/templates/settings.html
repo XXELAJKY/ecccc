@@ -71,6 +71,18 @@
   <form method="post" action="/admin/email/test" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Odoslať testovací e-mail</button></form></section>
 
 {% elif s == 'server' %}
+<section class="card"><h2 style="margin-bottom:10px">Stránka O aplikácii</h2>
+  <form method="post" action="/admin/about" enctype="multipart/form-data" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields">
+      <label class="f">Text odkazu<input type="text" name="link_text" value="{{ about.text }}" maxlength="120"></label>
+      <label class="f">Adresa odkazu (https://…)<input type="text" name="link_url" value="{{ about.url }}" placeholder="https://"></label>
+      <label class="f">QR kód (PNG, JPG, GIF alebo WebP, do 500 kB){% if has_qr %} – nahratý{% endif %}<input type="file" name="qr_file" accept="image/png,image/jpeg,image/gif,image/webp"></label>
+    </div>
+    {% if has_qr %}<label class="c"><input type="checkbox" name="qr_clear" value="1"> Odstrániť nahratý QR kód</label>{% endif %}
+    <div class="small muted">Uloží sa v dátach servera, nie v inštalačnom balíku.</div>
+    <div><button class="btn pri sm" type="submit">Uložiť</button></div>
+  </form>
+</section>
 <section class="card"><h2 style="margin-bottom:10px">Jazyk aplikácie a e-mailov</h2>
   <form method="post" action="/admin/language" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="fields">

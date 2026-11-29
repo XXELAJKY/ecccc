@@ -59,3 +59,28 @@ def test_support_page(env):
     assert "Support information" in t and "List of participants" in t
     from fastapi.testclient import TestClient
     assert TestClient(app, base_url="https://testserver").get("/support", follow_redirects=False).status_code == 303
+
+
+def test_about_page_branding_is_not_in_repo_but_configurable(env):
+    import re
+    app, _ = env
+    rec = make_client(app, "rec")
+    t = rec.get("/about").text
+    assert "VIAIMAGIA.COM &amp; Claude" in t and "FastAPI" in t and 'href="/about"' in t
+    assert "buymeacoffee" not in t and "/about/qr" not in t  # bez nastavenia sa nič nezobrazí
+    ad = make_client(app, "admin")
+    tok = re.search(r'name="csrf" value="([^"]+)"', ad.get("/admin/users").text).group(1)
+    png = b"\x89PNG\r\n\x1a\n" + b"0" * 50
+    r = ad.post("/admin/about", data={"csrf": tok, "link_text": "Odkaz", "link_url": "https://example.com/x"}, files={"qr_file": ("q.png", png, "image/png")}, follow_redirects=False)
+    assert r.status_code == 303 and "msg=" in r.headers["location"]
+    t = rec.get("/about").text
+    assert 'href="https://example.com/x"' in t and "/about/qr" in t
+    assert rec.get("/about/qr").content == png
+    bad = ad.post("/admin/about", data={"csrf": tok, "link_url": "javascript:alert(1)"}, follow_redirects=False)
+    assert "err=" in bad.headers["location"]
+    bad = ad.post("/admin/about", data={"csrf": tok, "link_url": ""}, files={"qr_file": ("q.png", b"not an image", "image/png")}, follow_redirects=False)
+    assert "err=" in bad.headers["location"]
+    ad.post("/admin/about", data={"csrf": tok, "link_url": "", "qr_clear": "1"}, follow_redirects=False)
+    assert rec.get("/about/qr").status_code == 404
+    rec.get("/lang/en")
+    assert "Technologies used" in rec.get("/about").text

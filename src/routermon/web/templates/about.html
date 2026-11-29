@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}O aplikácii · ePACS Monitor{% endblock %}
+{% block content %}
+<div class="row"><div><div class="small muted"><a href="/">Prehľad</a> › O aplikácii</div><h1>O aplikácii</h1></div></div>
+
+<section class="card">
+  <div class="small muted">Autor</div>
+  <div style="font-size:18px;font-weight:600;margin-top:2px">VIAIMAGIA.COM &amp; Claude</div>
+</section>
+
+{% if qr or link_url %}
+<section class="card" style="display:flex;gap:20px;align-items:center;flex-wrap:wrap">
+  {% if qr %}<img src="/about/qr?v={{ qr }}" alt="QR" width="140" height="140" style="border:1px solid var(--line);border-radius:8px">{% endif %}
+  {% if link_url %}<div style="flex:1 1 240px">
+    <a href="{{ link_url }}" target="_blank" rel="noopener noreferrer">{{ link_text or link_url }}</a>
+    <div class="small muted" style="margin-top:4px">{{ link_url|replace('https://','')|replace('http://','') }}</div>
+  </div>{% endif %}
+</section>
+{% elif p.can('manage') %}
+<section class="card small muted">QR kód a odkaz sa nastavujú v Nastavenia → Server → „Stránka O aplikácii“.</section>
+{% endif %}
+
+<section class="card">
+  <h2 style="margin-bottom:10px">Použité technológie</h2>
+  <div style="display:flex;flex-wrap:wrap;gap:6px">
+    {% for t in tech %}<span class="badge b-acc">{{ t }}</span>{% endfor %}
+  </div>
+</section>
+
+<div class="small muted">ePACS Monitor · verzia {{ version }} · © {{ year }} VIAIMAGIA.COM &amp; Claude</div>
+{% endblock %}

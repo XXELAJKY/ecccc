@@ -27,6 +27,8 @@
       {% if p.can('manage') %}<div class="lab">SPRÁVA</div>
       <a href="/admin/users" class="{{ 'on' if active == 'users' }}">Používatelia a roly</a>
       <a href="/admin/settings" class="{{ 'on' if active == 'settings' }}">Routery, e-mail, server, API</a>{% endif %}
+      <a href="/about" class="about {{ 'on' if active == 'about' }}" title="O aplikácii" aria-label="O aplikácii" style="margin-top:auto;min-height:32px;width:32px;padding:0;justify-content:center;border:1px solid var(--line);border-radius:50%">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></a>
     </nav>
     {% endif %}
     <main class="main">
