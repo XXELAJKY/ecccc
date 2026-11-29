@@ -387,6 +387,7 @@ _P = [
     (r"(.*?)(\d+) príjemcov · (\d+) štúdií(.*)", r"\1\2 příjemců · \3 studií\4", r"\1\2 recipients · \3 studies\4"),
     (r"(\S+): (\d+) štúdi[aeí]+ čaká (.+)", r"\1: \2 studií čeká \3", r"\1: \2 studies waiting \3"),
     (r"bez porovnania", "bez porovnání", "no comparison"),
+    (r"([+-]\d+) % oproti predchádzajúcemu obdobiu", r"\1 % oproti předchozímu období", r"\1 % vs. previous period"),
     (r"znamená všetky sieťové rozhrania, aplikácia je teda dostupná aj z iných počítačov\. Pri zmene portu uprav aj pravidlo Windows Firewall \(",
      "znamená všechna síťová rozhraní, aplikace je tedy dostupná i z jiných počítačů. Při změně portu uprav i pravidlo Windows Firewall (",
      "means all network interfaces, so the application is reachable from other computers too. When changing the port also adjust the Windows Firewall rule ("),
@@ -437,6 +438,9 @@ _SKIP_RE = re.compile(r"(<(?:script|style|pre|textarea)\b.*?</(?:script|style|pr
 _IDX = {"cs": 0, "en": 1}
 
 
+_STUCK_RX = re.compile(r"(\S+): (\d+) štúdi[aeí]+ čaká (.+?)(?:, (\d+) pokusov)?(?:\. (.+))?$")
+
+
 def tr(text: str, lang: str) -> str:
     """Preloží slovenský text (celý reťazec) do jazyka; neznámy text vráti nezmenený."""
     if lang not in _IDX or not text:
@@ -447,6 +451,16 @@ def tr(text: str, lang: str) -> str:
     hit = T.get(core)
     if hit:
         return hit[_IDX[lang]]
+    st = _STUCK_RX.match(core)
+    if st:
+        dest, n, age, tries, why = st.groups()
+        age = re.sub(r"(\d+) dní\b", r"\1 days", age) if lang == "en" else age
+        out = f"{dest}: {n} " + ("studií čeká " if lang == "cs" else "studies waiting ") + age
+        if tries:
+            out += f", {tries} " + ("pokusů" if lang == "cs" else "attempts")
+        if why:
+            out += ". " + tr(why, lang)
+        return out
     for rx, cs, en in PATTERNS:
         m = rx.match(core)
         if m:
