@@ -71,6 +71,16 @@
   <form method="post" action="/admin/email/test" style="margin-top:10px"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn" type="submit">Odoslať testovací e-mail</button></form></section>
 
 {% elif s == 'server' %}
+<section class="card"><h2 style="margin-bottom:10px">Jazyk aplikácie a e-mailov</h2>
+  <form method="post" action="/admin/language" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="fields">
+      <label class="f">Predvolený jazyk aplikácie<select name="ui_lang">{% for code, name in langs.items() %}<option value="{{ code }}" {{ 'selected' if code == ui_lang }}>{{ name }}</option>{% endfor %}</select></label>
+      <label class="f">Jazyk e-mailov<select name="mail_lang">{% for code, name in langs.items() %}<option value="{{ code }}" {{ 'selected' if code == mail_lang }}>{{ name }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="small muted">Každý používateľ si môže jazyk zmeniť v hornej lište (SK / CZ / EN); e-maily chodia vždy v jazyku nastavenom tu.</div>
+    <div><button class="btn pri sm" type="submit">Uložiť</button></div>
+  </form>
+</section>
 <section class="card"><h2 style="margin-bottom:10px">Server</h2>
   <form method="post" action="/admin/server/save" class="stack"><input type="hidden" name="csrf" value="{{ csrf }}">
     <div class="fields"><label class="f">Adresa počúvania<input type="text" name="bind" value="{{ cfg.bind }}" class="mono"></label><label class="f" style="flex:0 1 130px">Port (HTTPS)<input type="number" name="port" value="{{ cfg.port }}" class="mono"></label>

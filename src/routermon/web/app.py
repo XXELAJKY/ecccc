@@ -22,7 +22,8 @@ from .. import __version__, certs, mailer, stats
 from ..collector.service import age_text, collect_router, latest_fc
 from ..collector.drivers import make_driver
 from ..config import Config, save_config
-from ..db import Database, audit, now_str
+from ..db import Database, audit, get_setting, now_str, set_setting
+from .. import i18n
 from ..security import (ALL_PERMS, PERMS, DEFAULT_SCOPED, default_role_config, load_role_config, save_role_config, ROLE_LABELS, ROLES, Principal, Vault, generate_password, hash_password, hash_token,
                         new_api_token, password_problem, read_session, sign_session, verify_password)
 
@@ -93,6 +94,18 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         if not s or not hmac.compare_digest(str(s.get("csrf", "")), token or ""):
             raise HTTPException(403, "Neplatný bezpečnostný token formulára, obnov stránku.")
 
+    def lang_of(request: Request, p: Principal | None = None) -> str:
+        """Jazyk rozhrania: voľba používateľa > cookie (prihlasovacia stránka) > predvolený jazyk servera."""
+        with db.connect() as c:
+            if p and p.user_id:
+                v = get_setting(c, f"lang_user_{p.user_id}")
+                if v:
+                    return i18n.norm_lang(v)
+            ck = request.cookies.get("rm_lang")
+            if ck in i18n.LANGS:
+                return ck
+            return i18n.norm_lang(get_setting(c, "ui_lang"))
+
     def render(request: Request, name: str, p: Principal | None, status: int = 200, **ctx):
         s = session_of(request) or {}
         nav, alert_count = [], 0
@@ -106,7 +119,10 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                         n["ok"] = n["ok"] and n["aet"] not in bad
         base = dict(p=p, csrf=s.get("csrf", ""), nav=nav, alert_count=alert_count, version=__version__, role_labels=ROLE_LABELS,
                     msg=request.query_params.get("msg"), err=request.query_params.get("err"), year=datetime.now().year)
-        return templates.TemplateResponse(request, name, {**base, **ctx}, status_code=status)
+        lang = lang_of(request, p)
+        base.update(lang=lang, langs=i18n.LANGS)
+        body = templates.TemplateResponse(request, name, {**base, **ctx}, status_code=status).body.decode("utf-8")
+        return HTMLResponse(i18n.translate_html(body, lang), status_code=status)
 
     def back(path: str, msg: str | None = None, err: str | None = None) -> RedirectResponse:
         q = f"msg={quote(msg)}" if msg else f"err={quote(err)}" if err else ""
@@ -226,6 +242,32 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                  ("volume", "Objemy dát"), ("fwcache", "Forward cache"), ("logs", "Logy routera"), ("mail", "E-mailové upozornenia"),
                  ("export", "API a RSS"), ("manage", "Správa (používatelia, nastavenia)")]
 
+    @app.get("/lang/{code}")
+    def set_lang(request: Request, code: str):
+        if code not in i18n.LANGS:
+            raise HTTPException(404)
+        p = identify(request)
+        if p and p.user_id:
+            with db.connect() as c:
+                set_setting(c, f"lang_user_{p.user_id}", code)
+        ref = request.headers.get("referer", "")
+        target = ref if ref.startswith(str(request.base_url)) else "/"
+        resp = RedirectResponse(target, status_code=303)
+        resp.set_cookie("rm_lang", code, max_age=365 * 86400, httponly=True, secure=True, samesite="lax")
+        return resp
+
+    @app.post("/admin/language")
+    async def language_save(request: Request):
+        pr = need(request, "manage")
+        form = await request.form()
+        check_csrf(request, str(form.get("csrf", "")))
+        ui, ml = i18n.norm_lang(str(form.get("ui_lang", ""))), i18n.norm_lang(str(form.get("mail_lang", "")))
+        with db.connect() as c:
+            set_setting(c, "ui_lang", ui)
+            set_setting(c, "mail_lang", ml)
+            audit(c, pr.name, "language_save", f"ui={ui} mail={ml}")
+        return back("/admin/settings?s=server", msg="Jazyk bol uložený.")
+
     # ---- správa používateľov ---------------------------------------------------------------
     @app.get("/admin/users", response_class=HTMLResponse)
     def users_page(request: Request):
@@ -334,9 +376,12 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             smtp_view.pop("password_enc")
             tokens = [dict(t) for t in c.execute("SELECT id,name,role,created_at,last_used,revoked FROM api_tokens ORDER BY id DESC")]
             smtp_err = c.execute("SELECT value FROM settings WHERE key='smtp_last_error'").fetchone()
+            ui_lang = i18n.norm_lang(get_setting(c, "ui_lang"))
+            mail_lang = i18n.norm_lang(get_setting(c, "mail_lang") or get_setting(c, "ui_lang"))
         return render(request, "settings.html", pr, active="settings", s=s, routers=routers, smtp=smtp_view, tokens=tokens,
                       cert=certs.describe(cfg), cfg=cfg, token_roles=[r for r in ROLES if r not in DEFAULT_SCOPED], new_token=new_token,
-                      smtp_err=smtp_err["value"] if smtp_err else "", weekdays=stats.WEEKDAYS)
+                      smtp_err=smtp_err["value"] if smtp_err else "", weekdays=stats.WEEKDAYS,
+                      ui_lang=ui_lang, mail_lang=mail_lang)
 
     @app.post("/admin/routers/save")
     async def router_save(request: Request):

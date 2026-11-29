@@ -1,6 +1,7 @@
 """E-mailové notifikácie (SMTP cez SSL/TLS) a pravidelné súhrny. Správy neobsahujú mená pacientov."""
 from __future__ import annotations
 
+from .i18n import tr
 import json
 import smtplib
 import sqlite3
@@ -100,7 +101,21 @@ def send_mail(s: dict, vault: Vault, subject: str, text: str, html: str | None =
             smtp.send_message(msg)
 
 
-def build_summary(conn: sqlite3.Connection, days: int, now: datetime) -> tuple[str, str, str]:
+def mail_lang(conn: sqlite3.Connection) -> str:
+    from .i18n import norm_lang
+    return norm_lang(get_setting(conn, "mail_lang") or get_setting(conn, "ui_lang"))
+
+
+def build_summary(conn: sqlite3.Connection, days: int, now: datetime, lang: str | None = None) -> tuple[str, str, str]:
+    lang = lang or mail_lang(conn)
+    L = {
+        "sk": dict(rd="prijaté", sd="odoslané", vol="objem", day="denný", week="týždenný", month="mesačný", subj="súhrn", head="Súhrn za posledných {n} dní.",
+                   al="Zaseknuté / upozornenia ({n}):", none="Bez upozornení.", nonames="Správa neobsahuje mená pacientov."),
+        "cs": dict(rd="přijaté", sd="odeslané", vol="objem", day="denní", week="týdenní", month="měsíční", subj="souhrn", head="Souhrn za posledních {n} dní.",
+                   al="Zaseknuté / upozornění ({n}):", none="Bez upozornění.", nonames="Zpráva neobsahuje jména pacientů."),
+        "en": dict(rd="received", sd="sent", vol="volume", day="daily", week="weekly", month="monthly", subj="summary", head="Summary for the last {n} days.",
+                   al="Stuck / alerts ({n}):", none="No alerts.", nonames="This message contains no patient names."),
+    }[lang]
     since = (now - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     lines = []
     for r in conn.execute("SELECT id, aet FROM routers ORDER BY aet"):
@@ -111,15 +126,15 @@ def build_summary(conn: sqlite3.Connection, days: int, now: datetime) -> tuple[s
         d = {x["direction"]: x for x in c}
         recv, sent = d.get("recv"), d.get("sent")
         gib = ((recv["b"] if recv else 0) + (sent["b"] if sent else 0)) / 1024**3
-        lines.append(f"{r['aet']}: prijaté {recv['n'] if recv else 0}, odoslané {sent['n'] if sent else 0}, objem {gib:.1f} GiB")
+        lines.append(f"{r['aet']}: {L['rd']} {recv['n'] if recv else 0}, {L['sd']} {sent['n'] if sent else 0}, {L['vol']} {gib:.1f} GiB")
     alerts = conn.execute(
         "SELECT a.message, r.aet FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL ORDER BY a.first_seen"
     ).fetchall()
-    label = "denný" if days == 1 else "týždenný" if days == 7 else "mesačný"
-    subject = f"ePACS Monitor: {label} súhrn {now.strftime('%d. %m. %Y')}"
-    body = [f"Súhrn za posledných {days} dní.", "", *lines, ""]
-    body += [f"Zaseknuté / upozornenia ({len(alerts)}):", *[f"- {a['aet']}: {a['message']}" for a in alerts]] if alerts else ["Bez upozornení."]
-    body += ["", "Správa neobsahuje mená pacientov."]
+    label = L["day"] if days == 1 else L["week"] if days == 7 else L["month"]
+    subject = f"ePACS Monitor: {label} {L['subj']} {now.strftime('%d. %m. %Y')}"
+    body = [L["head"].format(n=days), "", *lines, ""]
+    body += [L["al"].format(n=len(alerts)), *[f"- {a['aet']}: {tr(a['message'], lang)}" for a in alerts]] if alerts else [L["none"]]
+    body += ["", L["nonames"]]
     text = "\n".join(body)
     html = "<html><body><p>" + "<br>".join(x.replace("&", "&amp;").replace("<", "&lt;") for x in body) + "</p></body></html>"
     return subject, text, html
@@ -157,8 +172,11 @@ def process(conn: sqlite3.Connection, vault: Vault, now: datetime) -> None:
             if not a["notified_at"] or (now - datetime.strptime(a["notified_at"], "%Y-%m-%d %H:%M:%S")).total_seconds() >= s["repeat_hours"] * 3600:
                 due.append(a)
         if due:
-            subj = f"ePACS Monitor: upozornenie ({len(due)})"
-            text = "\n".join(f"- {a['aet']}: {a['message']}" for a in due) + "\n\nSpráva neobsahuje mená pacientov."
+            lang = mail_lang(conn)
+            word = {"sk": "upozornenie", "cs": "upozornění", "en": "alert"}[lang]
+            nonames = {"sk": "Správa neobsahuje mená pacientov.", "cs": "Zpráva neobsahuje jména pacientů.", "en": "This message contains no patient names."}[lang]
+            subj = f"ePACS Monitor: {word} ({len(due)})"
+            text = "\n".join(f"- {a['aet']}: {tr(a['message'], lang)}" for a in due) + "\n\n" + nonames
             send_mail(s, vault, subj, text)
             for a in due:
                 conn.execute("UPDATE alerts SET notified_at=? WHERE id=?", (now.strftime("%Y-%m-%d %H:%M:%S"), a["id"]))

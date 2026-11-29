@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="sk">
+<html lang="{{ lang or 'sk' }}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -14,6 +14,7 @@
     {% if p and alert_count %}<div class="pill-h"><i></i>{{ alert_count }} {{ 'zaseknutá zásielka' if alert_count == 1 else 'upozornení' }}</div>{% endif %}
     {% if p %}<div class="who"><span>{{ p.name }} · {{ role_labels[p.role] }}</span>
       <form method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit">Odhlásiť</button></form></div>{% endif %}
+    <div class="langsw" aria-label="Jazyk">{% for code, name in (langs or {}).items() %}<a href="/lang/{{ code }}" title="{{ name }}" class="{{ 'on' if code == lang }}">{{ code|upper }}</a>{% endfor %}</div>
   </header>
   <div class="body">
     {% if p %}
