@@ -46,3 +46,16 @@ def test_server_default_and_mail_language(env):
     # login stránka je tiež v predvolenom jazyku servera
     from fastapi.testclient import TestClient
     assert "Sign in" not in TestClient(app, base_url="https://testserver").get("/login").text
+
+
+def test_support_page(env):
+    app, _ = env
+    cl = make_client(app, "rec")
+    t = cl.get("/support").text
+    assert "ePACS – podpora" in t and "Informácie o podpore" in t and "hd@i.cz" in t and "jsessionid" not in t
+    assert "hcu-list.xhtml" in t and "Zoznam účastníkov" in t
+    cl.get("/lang/en")
+    t = cl.get("/support").text
+    assert "Support information" in t and "List of participants" in t
+    from fastapi.testclient import TestClient
+    assert TestClient(app, base_url="https://testserver").get("/support", follow_redirects=False).status_code == 303

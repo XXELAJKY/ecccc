@@ -14,6 +14,17 @@ DEFAULT_LANG = "sk"
 
 # slovenský text: (česky, anglicky)
 T: dict[str, tuple[str, str]] = {
+    "PODPORA": ("PODPORA", "SUPPORT"),
+    "ePACS – podpora": ("ePACS – podpora", "ePACS – support"),
+    "› ePACS – podpora": ("› ePACS – podpora", "› ePACS – support"),
+    "Informácie o podpore": ("Informace o podpoře", "Support information"),
+    "Technické konzultace": ("Technické konzultace", "Technical consultation"),
+    "Centrální Helpdesk": ("Centrální Helpdesk", "Central Helpdesk"),
+    "Web projektu ePACS": ("Web projektu ePACS", "ePACS project website"),
+    "Zoznam účastníkov": ("Seznam účastníků", "List of participants"),
+    "Stránky ePACS vyžadujú prihlásenie na portáli ePACS; ak nie ste prihlásený, portál zobrazí prihlasovaciu stránku.":
+        ("Stránky ePACS vyžadují přihlášení na portálu ePACS; pokud nejste přihlášen, portál zobrazí přihlašovací stránku.",
+         "The ePACS pages require sign-in on the ePACS portal; if you are not signed in, the portal shows its login page."),
     # --- základ, prihlásenie, chyby ---
     "Odhlásiť": ("Odhlásit", "Log out"),
     "Prehľad": ("Přehled", "Overview"),

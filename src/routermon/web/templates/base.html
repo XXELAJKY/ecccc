@@ -22,6 +22,8 @@
       {% if p.can('stats') %}<a href="/" class="{{ 'on' if active == 'overview' }}">Prehľad</a>{% endif %}
       {% if nav %}<div class="lab">ROUTERY</div>
       {% for r in nav %}<a href="/routers/{{ r.aet }}" class="{{ 'on' if active == 'router:' ~ r.aet }}"><span class="mono">{{ r.aet }}</span><span class="dot {{ '' if r.ok else 'bad' }}"></span></a>{% endfor %}{% endif %}
+      <div class="lab">PODPORA</div>
+      <a href="/support" class="{{ 'on' if active == 'support' }}">ePACS – podpora</a>
       {% if p.can('manage') %}<div class="lab">SPRÁVA</div>
       <a href="/admin/users" class="{{ 'on' if active == 'users' }}">Používatelia a roly</a>
       <a href="/admin/settings" class="{{ 'on' if active == 'settings' }}">Routery, e-mail, server, API</a>{% endif %}

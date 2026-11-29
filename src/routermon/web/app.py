@@ -242,6 +242,11 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                  ("volume", "Objemy dát"), ("fwcache", "Forward cache"), ("logs", "Logy routera"), ("mail", "E-mailové upozornenia"),
                  ("export", "API a RSS"), ("manage", "Správa (používatelia, nastavenia)")]
 
+    @app.get("/support", response_class=HTMLResponse)
+    def support_page(request: Request):
+        pr = need(request)
+        return render(request, "support.html", pr, active="support")
+
     @app.get("/lang/{code}")
     def set_lang(request: Request, code: str):
         if code not in i18n.LANGS:
