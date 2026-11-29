@@ -71,7 +71,7 @@ def scope_sql(principal: Principal, router_ids: list[int]) -> tuple[str, list]:
         elif sites:
             clauses.append(f"(router_id=? AND party IN ({','.join('?' * len(sites))}))")
             params.extend([rid, *sites])
-    return ("(" + " OR ".join(clauses) + ")") if clauses else "0", params
+    return (("(" + " OR ".join(clauses) + ")") if clauses else "0") + " AND NOT aux_only(modalities)", params
 
 
 def all_router_ids(conn: sqlite3.Connection) -> list[int]:
@@ -169,7 +169,7 @@ def transfer_list(conn: sqlite3.Connection, principal: Principal, router_id: int
     sites = principal.site_filter(router_id)
     if router_id not in principal.router_ids([router_id]):
         return {"rows": [], "total": 0, "page": 1, "pages": 1}
-    where = "router_id=? AND direction=? AND started_at>=? AND started_at<?"
+    where = "router_id=? AND direction=? AND started_at>=? AND started_at<? AND NOT aux_only(modalities)"
     params: list = [router_id, direction, start.strftime(FMT), end.strftime(FMT)]
     if sites is not None:
         if not sites:
@@ -213,7 +213,7 @@ def sender_stats(conn: sqlite3.Connection, principal: Principal, router_id: int,
     if router_id not in principal.router_ids([router_id]):
         return empty
     sites = principal.site_filter(router_id)
-    where = "router_id=? AND direction=? AND started_at>=? AND started_at<? AND party<>''"
+    where = "router_id=? AND direction=? AND started_at>=? AND started_at<? AND party<>'' AND NOT aux_only(modalities)"
     params: list = [router_id, direction, start.strftime(FMT), end.strftime(FMT)]
     if sites is not None:
         if not sites:

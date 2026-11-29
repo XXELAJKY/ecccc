@@ -1,5 +1,6 @@
 """SQLite úložisko."""
-from __future__ import annotations
+from __future__ import re
+import annotations
 
 import sqlite3
 from contextlib import contextmanager
@@ -59,6 +60,15 @@ def now_str() -> str:
     return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
+# Pomocné objekty (SR, PR, DOC) sú súčasťou štúdie MR a neposielajú sa samostatne - do štatistík sa nepočítajú.
+AUX_MODALITIES = frozenset({"SR", "PR", "DOC"})
+
+
+def aux_only(mods) -> int:
+    toks = [t for t in re.split(r"[\\,;/\s]+", (mods or "").upper()) if t]
+    return 1 if toks and all(t in AUX_MODALITIES for t in toks) else 0
+
+
 def fold_text(s) -> str:
     """Male pismena bez diakritiky - na vyhladavanie (Kovac = Kováč)."""
     import unicodedata
@@ -75,6 +85,7 @@ class Database:
         conn = sqlite3.connect(self.cfg.db_path, timeout=30)
         conn.row_factory = sqlite3.Row
         conn.create_function("fold", 1, fold_text, deterministic=True)
+        conn.create_function("aux_only", 1, aux_only, deterministic=True)
         conn.execute("PRAGMA foreign_keys=ON")
         conn.execute("PRAGMA journal_mode=WAL")
         try:

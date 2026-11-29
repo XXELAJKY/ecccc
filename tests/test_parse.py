@@ -47,3 +47,10 @@ def test_parse_log():
     assert err["level"] == "ERROR" and err["dest"] == "dest-9.example" and err["reason"] == "called-AE-title-not-recognized"
     assert ev[1]["level"] == "WARN" and ev[1]["dest"] is None
     assert parse.reason_text(err["reason"]) == "AE title cieľa nerozpoznaný"
+
+
+def test_classify_grids_tolerant_headers():
+    from routermon.collector.parse import classify_grids
+    g = classify_grids([{"headers": ["Date", "Sender AET", "Patient"], "rows": [["x"]]},
+                        {"headers": ["Date", "Recipient AET"], "rows": []}, {"headers": ["Date", "Recipient"], "rows": []}])
+    assert g["history"] and g["received"] and g["sent"]

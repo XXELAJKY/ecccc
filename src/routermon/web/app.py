@@ -261,21 +261,32 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             audit(c, pr.name, "roles_update", ", ".join(f"{r}:{len(cfg[r]['perms'])}{'*' if cfg[r]['scoped'] else ''}" for r in ROLES if r != "admin"))
         return back("/admin/users", msg="Oprávnenia rolí boli uložené.")
 
+    def save_scopes(c, uid: int, form) -> None:
+        c.execute("DELETE FROM user_scopes WHERE user_id=?", (uid,))
+        for r in c.execute("SELECT id FROM routers").fetchall():
+            if form.get(f"r_{r['id']}"):
+                sites = [x.strip() for x in str(form.get(f"s_{r['id']}", "")).split(",") if x.strip()]
+                for site in sites or [None]:
+                    c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (uid, r["id"], site))
+
     @app.post("/admin/users/create")
-    def user_create(request: Request, csrf: str = Form(""), username: str = Form(...), display_name: str = Form(""), email: str = Form(""),
-                    role: str = Form(...), password: str = Form(...)):
+    async def user_create(request: Request):
         pr = need(request, "manage")
-        check_csrf(request, csrf)
-        if role not in ROLES:
-            return back("/admin/users", err="Neplatná rola.")
+        form = await request.form()
+        check_csrf(request, str(form.get("csrf", "")))
+        username, display_name, email = (str(form.get(k, "")).strip() for k in ("username", "display_name", "email"))
+        role, password = str(form.get("role", "")), str(form.get("password", ""))
+        if not username or role not in ROLES:
+            return back("/admin/users", err="Vyplň meno a vyber platnú rolu.")
         prob = password_problem(password)
         if prob:
             return back("/admin/users", err=prob)
         with db.connect() as c:
             if c.execute("SELECT 1 FROM users WHERE lower(username)=lower(?)", (username,)).fetchone():
                 return back("/admin/users", err="Používateľ s týmto menom už existuje.")
-            c.execute("INSERT INTO users(username,display_name,pw_hash,role,email,created_at) VALUES(?,?,?,?,?,?)",
-                      (username.strip(), display_name.strip(), hash_password(password), role, email.strip(), now_str()))
+            cur = c.execute("INSERT INTO users(username,display_name,pw_hash,role,email,created_at) VALUES(?,?,?,?,?,?)",
+                            (username, display_name, hash_password(password), role, email, now_str()))
+            save_scopes(c, cur.lastrowid, form)
             audit(c, pr.name, "user_create", f"{username} ({role})")
         return back("/admin/users", msg="Používateľ bol vytvorený.")
 
@@ -302,15 +313,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                 if prob:
                     return back("/admin/users", err=prob)
                 c.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_password(pw), uid))
-            c.execute("DELETE FROM user_scopes WHERE user_id=?", (uid,))
-            for r in c.execute("SELECT id FROM routers"):
-                if form.get(f"r_{r['id']}"):
-                    sites = [s.strip() for s in str(form.get(f"s_{r['id']}", "")).split(",") if s.strip()]
-                    if sites:
-                        for s in sites:
-                            c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)", (uid, r["id"], s))
-                    else:
-                        c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,NULL)", (uid, r["id"]))
+            save_scopes(c, uid, form)
             audit(c, pr.name, "user_update", f"{u['username']} -> {role}")
         return back("/admin/users", msg="Zmeny boli uložené.")
 

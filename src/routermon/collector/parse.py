@@ -10,7 +10,7 @@ _UNITS = {"B": 1, "KB": 1000, "MB": 1000**2, "GB": 1000**3, "TB": 1000**4,
           "KIB": 1024, "MIB": 1024**2, "GIB": 1024**3, "TIB": 1024**4}
 
 HEADER_MAP = {
-    "date": "date", "sender": "party", "recipient": "party", "patient": "patient",
+    "date": "date", "sender": "party", "recipient": "party", "sender aet": "party", "recipient aet": "party", "source": "party", "receiver": "party", "patient": "patient",
     "patient ident.": "patient_ref", "uid": "study_uid", "modalities": "modalities",
     "description": "description", "# of series": "series", "# of images": "images",
     "size": "size", "completed": "completed", "start time": "start", "end time": "end",
@@ -66,15 +66,20 @@ def normalize_row(headers: list[str], cells: list[str]) -> dict:
     return out
 
 
+def _has(hs: set, *needles: str) -> bool:
+    return any(n in h for h in hs for n in needles)
+
+
 def classify_grids(grids: list[dict]) -> dict:
-    """Z tabuliek záložky História prenosov vyberie history/received/sent podľa hlavičiek a poradia."""
+    """Z tabuliek záložky História prenosov vyberie history/received/sent podľa hlavičiek a poradia.
+    Hlavičky sa porovnávajú voľne (napr. 'Sender AET' ~ 'sender'), aby drobná odchýlka v názve nezahodila celú tabuľku."""
     out = {"history": None, "received": None, "sent": None}
     rec_seen = 0
     for g in grids:
         hs = {norm_header(h) for h in g["headers"]}
-        if "sender" in hs and out["history"] is None:
+        if _has(hs, "sender", "source", "from") and out["history"] is None:
             out["history"] = g
-        elif "recipient" in hs:
+        elif _has(hs, "recipient", "receiver", "destination", "target"):
             if rec_seen == 0:
                 out["received"] = g
             elif rec_seen == 1:

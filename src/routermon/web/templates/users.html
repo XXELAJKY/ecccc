@@ -8,7 +8,7 @@
   <div class="tbl"><table>
     <thead><tr><th>Meno</th><th>Rola</th><th>Prístup k</th><th>Posledné prihlásenie</th><th>Stav</th></tr></thead>
     <tbody>{% for u in users %}<tr><td><b>{{ u.display_name or u.username }}</b><div class="small muted mono">{{ u.username }}</div></td><td>{{ role_labels[u.role] }}</td>
-      <td>{% if rcfg[u.role].scoped %}{% for s in u.scope_rows %}<span class="badge b-acc">{{ s.aet }}{{ ' · ' ~ s.site if s.site }}</span> {% else %}<span class="muted">nič nepridelené</span>{% endfor %}{% else %}<span class="muted">podľa roly</span>{% endif %}</td>
+      <td>{% if rcfg[u.role].scoped %}{% for s in u.scope_rows %}<span class="badge b-acc">{{ s.aet }}{{ ' · ' ~ s.site if s.site }}</span> {% else %}<span class="badge b-warn">nič nepridelené – nevidí žiadny router</span>{% endfor %}{% else %}<span class="muted">podľa roly</span>{% endif %}</td>
       <td class="muted">{{ u.last_login or '—' }}</td><td><span class="badge {{ 'b-ok' if u.active else 'b-warn' }}">{{ 'Aktívny' if u.active else 'Pozastavený' }}</span></td></tr>
     <tr><td colspan="5" style="padding:0"><details class="edit"><summary>Upraviť: {{ u.username }}</summary>
       <form method="post" action="/admin/users/{{ u.id }}/update" class="stack" style="padding:8px 0 14px">
@@ -39,7 +39,10 @@
       <label class="f">Rola<select name="role">{% for r in roles %}<option value="{{ r }}">{{ role_labels[r] }}</option>{% endfor %}</select></label>
       <label class="f">Heslo (min. 12 znakov)<input type="password" name="password" required autocomplete="new-password"></label>
     </div>
-    <div class="small muted">Rolám s obmedzením (predvolene recepcia a lekár) prideľ routery a pracoviská po vytvorení v zozname vyššie (Upraviť).</div>
+    <div><b>Pridelené routery</b> <span class="small muted">(platí pre roly obmedzené na pridelené pracoviská, napr. recepcia a lekár; pracoviská oddeľ čiarkou, prázdne = všetky pracoviská routera)</span>
+      {% for r in routers %}<div class="fields" style="align-items:center"><label class="c" style="flex:0 0 200px"><input type="checkbox" name="r_{{ r.id }}"> <b>{{ r.aet }}</b></label>
+        <label class="f" style="flex:1 1 300px"><input type="text" name="s_{{ r.id }}" placeholder="pracoviská (voliteľné)"></label></div>
+      {% else %}<div class="muted small">Najprv pridaj router v Nastaveniach.</div>{% endfor %}</div>
     <div><button class="btn pri" type="submit">Vytvoriť</button></div>
   </form>
 </section>

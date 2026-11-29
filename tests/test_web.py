@@ -215,3 +215,13 @@ def test_security_headers_and_no_secrets_in_pages(env):
     r = make_client(app, "admin").get("/admin/settings?s=routers")
     assert r.headers.get("x-content-type-options") == "nosniff" and r.headers.get("x-frame-options") == "DENY" and "default-src 'self'" in r.headers.get("content-security-policy", "")
     assert "secret" not in r.text.lower().replace("secure", "")
+
+
+def test_aux_objects_not_counted(env):
+    app, _ = env
+    with app.state.db.connect() as c:
+        c.execute("UPDATE transfers SET modalities='SR' WHERE study_uid='1.2.0'")
+        c.execute("UPDATE transfers SET modalities='MR,SR' WHERE study_uid='1.2.1'")
+    lab = make_client(app, "lab")
+    assert lab.get("/api/v1/routers/router-a/transfers?dir=recv&p=7d").json()["total"] == 2
+    assert lab.get("/api/v1/routers/router-a/senders?dir=recv&p=7d").json()["studies"] == 2

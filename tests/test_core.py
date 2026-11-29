@@ -132,3 +132,9 @@ def test_young_item_is_not_alert(cfg):
         store_snapshot(c, rid, _snapshot("2026-05-06 11:00:00"), cfg, now)
         evaluate_alerts(c, c.execute("SELECT * FROM routers").fetchone(), now)
         assert c.execute("SELECT COUNT(*) FROM alerts").fetchone()[0] == 0
+
+
+def test_aux_modalities_excluded_from_stats(env_like=None):
+    from routermon.db import aux_only
+    assert aux_only("SR") == 1 and aux_only("PR, DOC") == 1 and aux_only("SR\\PR") == 1
+    assert aux_only("MR") == 0 and aux_only("MR,SR") == 0 and aux_only("") == 0 and aux_only(None) == 0

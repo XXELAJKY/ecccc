@@ -1,3 +1,4 @@
+from fastapi.testclient import TestClient
 from conftest import make_client
 
 
@@ -46,3 +47,19 @@ def test_roles_need_admin_and_csrf(env):
     assert lab.post("/admin/roles", data={"csrf": "x"}, follow_redirects=False).status_code in (302, 303, 403)
     ad = make_client(app, "admin")
     assert ad.post("/admin/roles", data={"csrf": "zly"}, follow_redirects=False).status_code in (400, 403)
+
+
+def test_create_user_with_router_assignment(env):
+    import re
+    app, _ = env
+    ad = make_client(app, "admin")
+    tok = csrf_of(ad)
+    with app.state.db.connect() as c:
+        rb = c.execute("SELECT id FROM routers WHERE aet='router-b'").fetchone()["id"]
+    r = ad.post("/admin/users/create", data={"csrf": tok, "username": "praha", "role": "recepcia", "password": "Dlhe-heslo-12345", f"r_{rb}": "on"},
+                follow_redirects=False)
+    assert r.status_code == 303
+    cl = TestClient(app, base_url="https://testserver")
+    assert cl.post("/login", data={"username": "praha", "password": "Dlhe-heslo-12345"}, follow_redirects=False).status_code == 303
+    assert cl.get("/routers/router-b").status_code == 200
+    assert cl.get("/routers/router-a").status_code == 404

@@ -1,11 +1,16 @@
 """Ovládače na čítanie routera. Všetky sú výhradne na čítanie: nič nemažú ani neodosielajú znova."""
 from __future__ import annotations
 
+import logging
+
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from ..config import Config
+
+
+log = logging.getLogger("routermon.collector")
 
 
 @dataclass
@@ -217,7 +222,10 @@ class PlaywrightDriver:
             from .parse import classify_grids
 
             self._open_tab(page, self.TAB_HISTORY)
-            snap.grids = classify_grids(page.evaluate(EXTRACT_JS))
+            raw = page.evaluate(EXTRACT_JS)
+            log.info("Tabulky na zalozke historia: %s", [([h for h in g["headers"]], len(g["rows"])) for g in raw])
+            snap.grids = classify_grids(raw)
+            log.info("Rozpoznane: %s", {k: (len(v["rows"]) if v else None) for k, v in snap.grids.items()})
 
             self._open_tab(page, self.TAB_FW)
             grids = page.evaluate(EXTRACT_JS)
