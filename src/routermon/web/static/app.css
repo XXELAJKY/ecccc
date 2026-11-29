@@ -18,7 +18,7 @@ h1{margin:0;font-size:20px;line-height:26px;font-weight:600;color:var(--navy)}h2
 .nav{flex:1 1 232px;max-width:260px;background:#fff;border-right:1px solid var(--line);padding:12px;display:flex;flex-direction:column;gap:4px}
 .nav a{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 12px;border-radius:8px;color:var(--text)}
 .nav a:hover{background:var(--pane);text-decoration:none}.nav a.on{background:var(--accent-soft);color:var(--accent-dark);font-weight:600}
-.nav .lab{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;padding:14px 12px 4px}
+.nav .navr{display:flex;flex-direction:column;line-height:1.25;padding:4px 0;min-width:0;flex:1}.nav .navlab{font-size:12px;color:var(--muted);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.nav a.on .navlab{color:inherit}.nav .lab{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:.04em;padding:14px 12px 4px}
 .dot{margin-left:auto;width:8px;height:8px;border-radius:50%;background:var(--ok)}.dot.bad{background:var(--warn)}
 .main{flex:999 1 560px;min-width:0;padding:20px;display:flex;flex-direction:column;gap:14px}
 .row{display:flex;flex-wrap:wrap;align-items:center;gap:12px}.grow{margin-left:auto}

@@ -111,7 +111,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         nav, alert_count = [], 0
         if p:
             with db.connect() as c:
-                nav = [{"aet": r["aet"], "ok": not r["fail_count"]} for r in stats.visible_routers(c, p)]
+                nav = [{"aet": r["aet"], "label": (r["label"] or "").strip(), "ok": not r["fail_count"]} for r in stats.visible_routers(c, p)]
                 if p.can("fwcache"):
                     alert_count = c.execute("SELECT COUNT(*) n FROM alerts WHERE resolved_at IS NULL").fetchone()["n"]
                     bad = {a["aet"] for a in c.execute("SELECT r.aet FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL")}

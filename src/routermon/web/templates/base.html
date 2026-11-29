@@ -21,7 +21,7 @@
     <nav class="nav" aria-label="Moduly">
       {% if p.can('stats') %}<a href="/" class="{{ 'on' if active == 'overview' }}">Prehľad</a>{% endif %}
       {% if nav %}<div class="lab">ROUTERY</div>
-      {% for r in nav %}<a href="/routers/{{ r.aet }}" class="{{ 'on' if active == 'router:' ~ r.aet }}"><span class="mono">{{ r.aet }}</span><span class="dot {{ '' if r.ok else 'bad' }}"></span></a>{% endfor %}{% endif %}
+      {% for r in nav %}<a href="/routers/{{ r.aet }}" class="{{ 'on' if active == 'router:' ~ r.aet }}"><span class="navr">{% if r.label %}<span class="navlab">{{ r.label }}</span>{% endif %}<span class="mono">{{ r.aet }}</span></span><span class="dot {{ '' if r.ok else 'bad' }}"></span></a>{% endfor %}{% endif %}
       <div class="lab">PODPORA</div>
       <a href="/support" class="{{ 'on' if active == 'support' }}">ePACS – podpora</a>
       {% if p.can('manage') %}<div class="lab">SPRÁVA</div>
