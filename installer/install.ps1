@@ -90,7 +90,7 @@ try {
     if (-not (Test-Path $vpy)) { Invoke-Checked $python @('-m', 'venv', $venv) 'Vytvaram virtualne prostredie' }
     Invoke-Checked $vpy @('-m', 'pip', 'install', '--upgrade', '--quiet', 'pip') 'Aktualizujem pip'
     Invoke-Checked $vpy @('-m', 'pip', 'install', '--quiet', '-r', (Join-Path $app 'requirements.txt')) 'Instalujem zavislosti'
-    Invoke-Checked $vpy @('-m', 'pip', 'install', '--quiet', '--no-deps', $app) 'Instalujem aplikaciu'
+    Invoke-Checked $vpy @('-m', 'pip', 'install', '--quiet', '--no-deps', '--force-reinstall', $app) 'Instalujem aplikaciu'
 
     $browsers = Join-Path $DataDir 'browsers'
     $browserExe = $BrowserExecutable
