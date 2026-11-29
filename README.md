@@ -19,7 +19,7 @@ a poskytuje prehľad štatistík, detail každého routera, upozornenia, RSS, JS
 sprievodcom: priečinok, názov servera, port, adresa, účet administrátora. Tichá inštalácia pre skripty:
 
 ```
-RouterMonitor-Setup-0.2.0.exe /VERYSILENT /SUPPRESSMSGBOXES /Host=monitor.example.local /Port=8448 /AdminUser=admin /AdminPassword=...
+RouterMonitor-Setup-0.3.0.exe /VERYSILENT /SUPPRESSMSGBOXES /Host=monitor.example.local /Port=8448 /AdminUser=admin /AdminPassword=...
 unins000.exe /VERYSILENT [/RemoveData]
 ```
 
