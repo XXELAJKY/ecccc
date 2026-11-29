@@ -20,6 +20,7 @@
       <label class="c"><input type="checkbox" name="enabled" {{ 'checked' if r.enabled }}> Zber zapnutý</label>
       <div class="row"><button class="btn pri sm" type="submit">Uložiť</button></div></form>
     <div class="row" style="padding-bottom:12px">
+      {% if r.diag %}<details style="flex:1 1 100%"><summary class="small muted">Diagnostika posledného zberu (bez údajov o pacientoch)</summary><pre class="mono small" style="white-space:pre-wrap;user-select:all">{{ r.diag }}</pre></details>{% endif %}
       <form method="post" action="/admin/routers/{{ r.id }}/test"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Otestovať pripojenie</button></form>
       <form method="post" action="/admin/routers/{{ r.id }}/collect"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm" type="submit">Spustiť zber teraz</button></form>
       <form method="post" action="/admin/routers/{{ r.id }}/delete" onsubmit="return confirm('Odstrániť router aj s uloženými údajmi?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="btn sm danger" type="submit">Odstrániť</button></form></div>

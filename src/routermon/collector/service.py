@@ -152,6 +152,11 @@ def collect_router(db: Database, cfg: Config, vault: Vault, router_id: int, driv
         return f"chyba: {msg}"
     with db.connect() as c:
         stats = store_snapshot(c, router_id, snap, cfg, now)
+        if getattr(snap, "diag", None):
+            import json
+            diag = {**snap.diag, "at": now_str(), "stored": stats}
+            c.execute("INSERT INTO settings(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                      (f"diag_{router_id}", json.dumps(diag, ensure_ascii=False)))
         c.execute("UPDATE routers SET last_ok_at=?, last_error=NULL, fail_count=0 WHERE id=?", (now_str(), router_id))
         _resolve(c, router_id, "router_down", set(), now_str())
         evaluate_alerts(c, c.execute("SELECT * FROM routers WHERE id=?", (router_id,)).fetchone(), now)

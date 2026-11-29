@@ -1,6 +1,7 @@
 """Webová aplikácia (FastAPI): prehľad, detail routera, správa, API a RSS."""
 from __future__ import annotations
 
+import json
 import hmac
 import os
 import secrets
@@ -325,6 +326,8 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             routers = [dict(r) for r in c.execute("SELECT * FROM routers ORDER BY aet")]
             for r in routers:
                 r.pop("password_enc", None)
+                d = c.execute("SELECT value FROM settings WHERE key=?", (f"diag_{r['id']}",)).fetchone()
+                r["diag"] = json.dumps(json.loads(d["value"]), ensure_ascii=False, indent=1) if d else ""
             smtp = mailer.load_settings(c)
             smtp_view = {**smtp, "has_password": bool(smtp["password_enc"]), "recipients_txt": ", ".join(smtp["recipients"]),
                          "ca_desc": mailer.parse_ca(smtp["ca_pem"].encode())[1] if smtp.get("ca_pem") else ""}

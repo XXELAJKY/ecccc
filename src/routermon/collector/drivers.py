@@ -19,6 +19,7 @@ class Snapshot:
     fwcache: dict | None = None  # {"headers": [...], "rows": [[...]]}
     fw_items: dict = field(default_factory=dict)  # dest -> {"headers": [...], "rows": [[...]]}
     log_text: str = ""
+    diag: dict = field(default_factory=dict)  # diagnostika (len hlavičky a počty, žiadne údaje o pacientoch)
 
 
 class DriverError(RuntimeError):
@@ -191,6 +192,12 @@ class PlaywrightDriver:
         except Exception as e:
             raise DriverError("Prihlásenie zlyhalo alebo sa stránka nenačítala (skontroluj login a adresu).") from e
 
+    def _tab_labels(self, page) -> list:
+        try:
+            return page.evaluate("""() => Array.from(document.querySelectorAll('.headerButton, .tabTitle, [role=tab]')).map(e => (e.innerText || '').trim()).filter(Boolean).slice(0, 30)""")
+        except Exception:  # noqa: BLE001
+            return []
+
     def _open_tab(self, page, label: str) -> None:
         page.get_by_text(label, exact=True).first.click()
         try:
@@ -223,17 +230,21 @@ class PlaywrightDriver:
 
             self._open_tab(page, self.TAB_HISTORY)
             raw = page.evaluate(EXTRACT_JS)
-            log.info("Tabulky na zalozke historia: %s", [([h for h in g["headers"]], len(g["rows"])) for g in raw])
+            snap.diag["tabs"] = self._tab_labels(page)
+            snap.diag["history_grids"] = [{"headers": g["headers"], "rows": len(g["rows"])} for g in raw]
+            log.info("Tabulky na zalozke historia: %s", snap.diag["history_grids"])
             snap.grids = classify_grids(raw)
             log.info("Rozpoznane: %s", {k: (len(v["rows"]) if v else None) for k, v in snap.grids.items()})
 
             self._open_tab(page, self.TAB_FW)
             grids = page.evaluate(EXTRACT_JS)
-            dest_grid = next((g for g in grids if any("destination" == h.strip().lower() for h in g["headers"])), None)
+            snap.diag["fw_grids"] = [{"headers": g["headers"], "rows": len(g["rows"])} for g in grids]
+            log.info("Tabulky na zalozke Forward Cache: %s", snap.diag["fw_grids"])
+            dest_grid = next((g for g in grids if any("destination" in h.strip().lower() for h in g["headers"])), None)
             snap.fwcache = dest_grid
             if dest_grid:
                 hs = [h.strip().lower() for h in dest_grid["headers"]]
-                di = hs.index("destination")
+                di = next(i for i, h in enumerate(hs) if "destination" in h)
                 for row in dest_grid["rows"]:
                     dest = row[di] if di < len(row) else ""
                     if not dest:
@@ -247,6 +258,7 @@ class PlaywrightDriver:
 
             self._open_tab(page, self.TAB_LOG)
             snap.log_text = page.evaluate("() => document.body.innerText")
+            snap.diag["log_chars"] = len(snap.log_text)
             return snap
         finally:
             browser.close()
