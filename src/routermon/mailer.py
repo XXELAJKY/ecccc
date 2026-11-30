@@ -10,7 +10,7 @@ from datetime import datetime, timedelta
 from email.message import EmailMessage
 
 from .db import get_setting, set_setting
-from .security import Vault
+from .security import DEFAULT_SCOPED, Principal, Vault, load_role_config
 
 DEFAULT_SMTP = {
     "host": "", "port": 465, "security": "ssl", "user": "", "password_enc": "", "sender": "", "recipients": [],
@@ -106,8 +106,49 @@ def mail_lang(conn: sqlite3.Connection) -> str:
     return norm_lang(get_setting(conn, "mail_lang") or get_setting(conn, "ui_lang"))
 
 
-def build_summary(conn: sqlite3.Connection, days: int, now: datetime, lang: str | None = None) -> tuple[str, str, str]:
+PREF_KEYS = ("daily", "weekly", "monthly", "alerts")
+
+
+def user_principal(conn: sqlite3.Connection, uid: int) -> Principal | None:
+    u = conn.execute("SELECT * FROM users WHERE id=? AND active=1", (uid,)).fetchone()
+    if not u:
+        return None
+    scopes = [(x["router_id"], x["site"]) for x in conn.execute("SELECT router_id,site FROM user_scopes WHERE user_id=?", (uid,))]
+    rc = load_role_config(conn).get(u["role"])
+    return Principal(name=u["display_name"] or u["username"], role=u["role"], user_id=uid, scopes=scopes,
+                     perms=rc["perms"] if rc else None, scoped_flag=rc["scoped"] if rc else None)
+
+
+def user_mail_prefs(conn: sqlite3.Connection, uid: int) -> dict:
+    try:
+        raw = json.loads(get_setting(conn, f"usermail_{uid}") or "{}")
+    except ValueError:
+        raw = {}
+    return {k: bool(raw.get(k)) for k in PREF_KEYS}
+
+
+def alerts_for(conn: sqlite3.Connection, pr: Principal) -> list[sqlite3.Row]:
+    """Otvorené upozornenia viditeľné pre používateľa (rozsah routerov a pracovísk, právo na Forward Cache)."""
+    if not pr.can("fwcache"):
+        return []
+    from . import stats
+    visible = set(pr.router_ids(stats.all_router_ids(conn)))
+    out = []
+    for a in conn.execute("SELECT a.*, r.aet FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL ORDER BY a.first_seen"):
+        if a["router_id"] not in visible:
+            continue
+        sites = pr.site_filter(a["router_id"])
+        if sites is not None and not (a["kind"] == "stuck" and a["key"].lower() in {x.lower() for x in sites}):
+            continue
+        out.append(a)
+    return out
+
+
+def build_summary(conn: sqlite3.Connection, days: int, now: datetime, lang: str | None = None,
+                  principal: Principal | None = None) -> tuple[str, str, str]:
+    from . import stats
     lang = lang or mail_lang(conn)
+    pr = principal or Principal(name="mail", role="admin", via_token=True)
     L = {
         "sk": dict(rd="prijaté", sd="odoslané", vol="objem", day="denný", week="týždenný", month="mesačný", subj="súhrn", head="Súhrn za posledných {n} dní.",
                    al="Zaseknuté / upozornenia ({n}):", none="Bez upozornení.", nonames="Správa neobsahuje mená pacientov."),
@@ -118,18 +159,22 @@ def build_summary(conn: sqlite3.Connection, days: int, now: datetime, lang: str 
     }[lang]
     since = (now - timedelta(days=days)).strftime("%Y-%m-%d %H:%M:%S")
     lines = []
+    show_vol = pr.can("volume")
+    visible = set(pr.router_ids(stats.all_router_ids(conn)))
     for r in conn.execute("SELECT id, aet FROM routers ORDER BY aet"):
+        if r["id"] not in visible:
+            continue
+        sc, sp = stats.scope_sql(pr, [r["id"]])
         c = conn.execute(
-            "SELECT direction, COUNT(*) n, COALESCE(SUM(size_bytes),0) b FROM transfers WHERE router_id=? AND started_at>=? GROUP BY direction",
-            (r["id"], since),
+            f"SELECT direction, COUNT(*) n, COALESCE(SUM(size_bytes),0) b FROM transfers WHERE {sc} AND started_at>=? GROUP BY direction",
+            [*sp, since],
         ).fetchall()
         d = {x["direction"]: x for x in c}
         recv, sent = d.get("recv"), d.get("sent")
         gib = ((recv["b"] if recv else 0) + (sent["b"] if sent else 0)) / 1024**3
-        lines.append(f"{r['aet']}: {L['rd']} {recv['n'] if recv else 0}, {L['sd']} {sent['n'] if sent else 0}, {L['vol']} {gib:.1f} GiB")
-    alerts = conn.execute(
-        "SELECT a.message, r.aet FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL ORDER BY a.first_seen"
-    ).fetchall()
+        line = f"{r['aet']}: {L['rd']} {recv['n'] if recv else 0}, {L['sd']} {sent['n'] if sent else 0}"
+        lines.append(line + (f", {L['vol']} {gib:.1f} GiB" if show_vol else ""))
+    alerts = alerts_for(conn, pr)
     label = L["day"] if days == 1 else L["week"] if days == 7 else L["month"]
     subject = f"ePACS Monitor: {label} {L['subj']} {now.strftime('%d. %m. %Y')}"
     body = [L["head"].format(n=days), "", *lines, ""]
@@ -154,12 +199,23 @@ def _due(last: str | None, now: datetime, hhmm: str, weekday: int | None = None,
 def process(conn: sqlite3.Connection, vault: Vault, now: datetime) -> None:
     """Odošle okamžité upozornenia a pravidelné súhrny. Chyby odosielania sa neprepisujú do výnimky."""
     s = load_settings(conn)
-    if not s["host"] or not s["recipients"]:
+    if not s["host"]:
         return
     retry = get_setting(conn, "smtp_retry_after")
     if retry and now.strftime("%Y-%m-%d %H:%M:%S") < retry:
         return  # po chybe odosielania chvilu nehammerujeme SMTP server
     try:
+        if s["recipients"]:
+            _process_shared(conn, vault, s, now)
+        errs = _process_users(conn, vault, s, now)
+        set_setting(conn, "smtp_last_error", "; ".join(errs)[:300])
+    except Exception as e:  # noqa: BLE001
+        set_setting(conn, "smtp_last_error", f"{now:%Y-%m-%d %H:%M:%S} {e}"[:300])
+        set_setting(conn, "smtp_retry_after", (now + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def _process_shared(conn: sqlite3.Connection, vault: Vault, s: dict, now: datetime) -> None:
+    if True:
         pending = conn.execute(
             """SELECT a.*, r.aet FROM alerts a JOIN routers r ON r.id=a.router_id WHERE a.resolved_at IS NULL"""
         ).fetchall()
@@ -189,7 +245,48 @@ def process(conn: sqlite3.Connection, vault: Vault, now: datetime) -> None:
                 subject, text, html = build_summary(conn, days, now)
                 send_mail(s, vault, subject, text, html)
                 set_setting(conn, key, now.strftime("%Y-%m-%d %H:%M:%S"))
-        set_setting(conn, "smtp_last_error", "")
-    except Exception as e:  # noqa: BLE001
-        set_setting(conn, "smtp_last_error", f"{now:%Y-%m-%d %H:%M:%S} {e}"[:300])
-        set_setting(conn, "smtp_retry_after", (now + timedelta(minutes=10)).strftime("%Y-%m-%d %H:%M:%S"))
+
+
+def _process_users(conn: sqlite3.Connection, vault: Vault, s: dict, now: datetime) -> list[str]:
+    """Osobné súhrny a upozornenia: každý používateľ dostane len údaje za svoje pridelené ePACS routery a pracoviská."""
+    stamp = now.strftime("%Y-%m-%d %H:%M:%S")
+    errs: list[str] = []
+    for u in conn.execute("SELECT id, email FROM users WHERE active=1 AND email LIKE '%@%' ORDER BY id").fetchall():
+        prefs = user_mail_prefs(conn, u["id"])
+        if not any(prefs.values()):
+            continue
+        pr = user_principal(conn, u["id"])
+        if not pr:
+            continue
+        from .i18n import norm_lang
+        lang = norm_lang(get_setting(conn, f"lang_user_{u['id']}") or get_setting(conn, "mail_lang") or get_setting(conn, "ui_lang"))
+        to = [u["email"].strip()]
+        try:
+            if prefs["alerts"]:
+                done = {r["alert_id"]: r["notified_at"] for r in conn.execute("SELECT alert_id, notified_at FROM user_alert_notified WHERE user_id=?", (u["id"],))}
+                due = []
+                for a in alerts_for(conn, pr):
+                    if a["kind"] == "stuck" and not s["alert_stuck"] or a["kind"] == "router_down" and not s["alert_down"]:
+                        continue
+                    last = done.get(a["id"])
+                    if not last or (now - datetime.strptime(last, "%Y-%m-%d %H:%M:%S")).total_seconds() >= s["repeat_hours"] * 3600:
+                        due.append(a)
+                if due:
+                    word = {"sk": "upozornenie", "cs": "upozornění", "en": "alert"}[lang]
+                    nonames = {"sk": "Správa neobsahuje mená pacientov.", "cs": "Zpráva neobsahuje jména pacientů.", "en": "This message contains no patient names."}[lang]
+                    text = "\n".join(f"- {a['aet']}: {tr(a['message'], lang)}" for a in due) + "\n\n" + nonames
+                    send_mail(s, vault, f"ePACS Monitor: {word} ({len(due)})", text, to=to)
+                    for a in due:
+                        conn.execute("INSERT OR REPLACE INTO user_alert_notified(user_id,alert_id,notified_at) VALUES(?,?,?)", (u["id"], a["id"], stamp))
+            for key, days, kwargs in (
+                ("daily", 1, {"hhmm": s["daily_time"]}),
+                ("weekly", 7, {"hhmm": s["weekly_time"], "weekday": int(s["weekly_day"])}),
+                ("monthly", 30, {"hhmm": "07:00", "monthly": True}),
+            ):
+                if prefs[key] and _due(get_setting(conn, f"ulast_{u['id']}_{key}"), now, **kwargs):
+                    subject, text, html = build_summary(conn, days, now, lang=lang, principal=pr)
+                    send_mail(s, vault, subject, text, html, to=to)
+                    set_setting(conn, f"ulast_{u['id']}_{key}", stamp)
+        except smtplib.SMTPRecipientsRefused as e:  # zlá adresa jedného používateľa neblokuje ostatných
+            errs.append(f"{stamp} {u['email']}: {e}")
+    return errs

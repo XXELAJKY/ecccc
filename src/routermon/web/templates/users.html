@@ -21,6 +21,12 @@
           <label class="f">Nové heslo (min. 12 znakov, prázdne = bez zmeny)<input type="password" name="password" autocomplete="new-password"></label>
         </div>
         <label class="c"><input type="checkbox" name="active" {{ 'checked' if u.active }}> Aktívny účet</label>
+        <div><b>Osobné e-maily</b> <span class="small muted">(na e-mail používateľa; len údaje za jeho pridelené ePACS routery a pracoviská, bez mien pacientov)</span>
+          <div class="row" style="gap:16px;flex-wrap:wrap;margin-top:6px">
+            <label class="c"><input type="checkbox" name="um_daily" {{ 'checked' if u.mail.daily }}> Denný súhrn</label>
+            <label class="c"><input type="checkbox" name="um_weekly" {{ 'checked' if u.mail.weekly }}> Týždenný súhrn</label>
+            <label class="c"><input type="checkbox" name="um_monthly" {{ 'checked' if u.mail.monthly }}> Mesačný súhrn</label>
+            <label class="c"><input type="checkbox" name="um_alerts" {{ 'checked' if u.mail.alerts }}> Okamžité upozornenia na zaseknuté zásielky</label></div></div>
         {% if u.role != 'admin' %}<div><b>Pridelené ePACS routery a pracoviská</b> <span class="small muted">(pracoviská oddeľ čiarkou, prázdne = všetky pracoviská ePACS routera; uplatní sa len pre roly s obmedzením na pridelené pracoviská)</span>
           {% for r in routers %}<div class="fields" style="align-items:center"><label class="c" style="flex:0 0 200px"><input type="checkbox" name="r_{{ r.id }}" {{ 'checked' if r.id in u.scopes }}> <span class="mono">{{ r.aet }}</span></label>
             <label class="f" style="flex:1 1 300px"><input type="text" name="s_{{ r.id }}" value="{{ u.scopes[r.id]|select|join(', ') if r.id in u.scopes }}" placeholder="napr. site-1.example, site-2.example"></label></div>{% endfor %}</div>{% endif %}
@@ -41,6 +47,12 @@
       <label class="f">Jazyk používateľa<select name="lang"><option value="">Podľa servera</option>{% for code, name in langs.items() %}<option value="{{ code }}" {{ 'selected' if code == '' }}>{{ name }}</option>{% endfor %}</select></label>
       <label class="f">Heslo (min. 12 znakov)<input type="password" name="password" required autocomplete="new-password"></label>
     </div>
+    <div><b>Osobné e-maily</b> <span class="small muted">(na e-mail používateľa; len údaje za jeho pridelené ePACS routery a pracoviská, bez mien pacientov)</span>
+          <div class="row" style="gap:16px;flex-wrap:wrap;margin-top:6px">
+            <label class="c"><input type="checkbox" name="um_daily" > Denný súhrn</label>
+            <label class="c"><input type="checkbox" name="um_weekly" > Týždenný súhrn</label>
+            <label class="c"><input type="checkbox" name="um_monthly" > Mesačný súhrn</label>
+            <label class="c"><input type="checkbox" name="um_alerts" > Okamžité upozornenia na zaseknuté zásielky</label></div></div>
     <div><b>Pridelené ePACS routery</b> <span class="small muted">(platí pre roly obmedzené na pridelené pracoviská, napr. recepcia a lekár; pracoviská oddeľ čiarkou, prázdne = všetky pracoviská ePACS routera)</span>
       {% for r in routers %}<div class="fields" style="align-items:center"><label class="c" style="flex:0 0 200px"><input type="checkbox" name="r_{{ r.id }}"> <b>{{ r.aet }}</b></label>
         <label class="f" style="flex:1 1 300px"><input type="text" name="s_{{ r.id }}" placeholder="pracoviská (voliteľné)"></label></div>

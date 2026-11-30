@@ -48,6 +48,9 @@ CREATE TABLE IF NOT EXISTS alerts (
   id INTEGER PRIMARY KEY, router_id INTEGER NOT NULL REFERENCES routers(id) ON DELETE CASCADE,
   kind TEXT NOT NULL, key TEXT NOT NULL, severity TEXT NOT NULL DEFAULT 'warn', message TEXT NOT NULL,
   first_seen TEXT NOT NULL, last_seen TEXT NOT NULL, resolved_at TEXT, notified_at TEXT);
+CREATE TABLE IF NOT EXISTS user_alert_notified (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE, alert_id INTEGER NOT NULL REFERENCES alerts(id) ON DELETE CASCADE,
+  notified_at TEXT NOT NULL, PRIMARY KEY(user_id, alert_id));
 CREATE TABLE IF NOT EXISTS api_tokens (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT UNIQUE NOT NULL, role TEXT NOT NULL,
   created_at TEXT NOT NULL, last_used TEXT, revoked INTEGER NOT NULL DEFAULT 0);

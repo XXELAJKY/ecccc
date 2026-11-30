@@ -389,7 +389,7 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             for u in c.execute("SELECT * FROM users ORDER BY username"):
                 sc = c.execute("SELECT s.router_id, s.site, r.aet FROM user_scopes s JOIN routers r ON r.id=s.router_id WHERE s.user_id=?", (u["id"],)).fetchall()
                 users.append({**dict(u), "scopes": {s["router_id"]: [] for s in sc}, "scope_rows": [dict(s) for s in sc],
-                              "lang": get_setting(c, f"lang_user_{u['id']}") or ""})
+                              "lang": get_setting(c, f"lang_user_{u['id']}") or "", "mail": mailer.user_mail_prefs(c, u["id"])})
                 for s in sc:
                     users[-1]["scopes"][s["router_id"]].append(s["site"] or "")
             routers = [dict(r) for r in c.execute("SELECT id,aet FROM routers ORDER BY aet")]
@@ -424,6 +424,17 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
         else:  # prázdne = predvolený jazyk servera
             c.execute("DELETE FROM settings WHERE key=?", (f"lang_user_{uid}",))
 
+    def save_user_mail(c, uid: int, form) -> str:
+        prefs = {k: bool(form.get(f"um_{k}")) for k in mailer.PREF_KEYS}
+        if any(prefs.values()):
+            row = c.execute("SELECT email FROM users WHERE id=?", (uid,)).fetchone()
+            if not row or "@" not in (row["email"] or ""):
+                prefs = {k: False for k in prefs}
+                set_setting(c, f"usermail_{uid}", json.dumps(prefs))
+                return "Osobné e-maily sa nezapli: používateľ nemá vyplnený e-mail."
+        set_setting(c, f"usermail_{uid}", json.dumps(prefs))
+        return ""
+
     def save_scopes(c, uid: int, form) -> None:
         c.execute("DELETE FROM user_scopes WHERE user_id=?", (uid,))
         for r in c.execute("SELECT id FROM routers").fetchall():
@@ -451,8 +462,9 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                             (username, display_name, hash_password(password), role, email, now_str()))
             save_scopes(c, cur.lastrowid, form)
             save_user_lang(c, cur.lastrowid, form)
+            warn = save_user_mail(c, cur.lastrowid, form)
             audit(c, pr.name, "user_create", f"{username} ({role})")
-        return back("/admin/users", msg="Používateľ bol vytvorený.")
+        return back("/admin/users", err=warn) if warn else back("/admin/users", msg="Používateľ bol vytvorený.")
 
     @app.post("/admin/users/{uid}/update")
     async def user_update(request: Request, uid: int):
@@ -479,8 +491,9 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
                 c.execute("UPDATE users SET pw_hash=? WHERE id=?", (hash_password(pw), uid))
             save_scopes(c, uid, form)
             save_user_lang(c, uid, form)
+            warn = save_user_mail(c, uid, form)
             audit(c, pr.name, "user_update", f"{u['username']} -> {role}")
-        return back("/admin/users", msg="Zmeny boli uložené.")
+        return back("/admin/users", err=warn) if warn else back("/admin/users", msg="Zmeny boli uložené.")
 
     # ---- nastavenia ------------------------------------------------------------------------
     @app.get("/admin/settings", response_class=HTMLResponse)

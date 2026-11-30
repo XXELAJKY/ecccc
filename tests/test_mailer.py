@@ -6,7 +6,7 @@ from datetime import datetime
 import pytest
 
 from routermon import mailer
-from routermon.security import Vault
+from routermon.security import Vault, load_role_config, save_role_config
 
 SENT: list = []
 CALLS: list = []
@@ -87,3 +87,60 @@ def test_error_backs_off(env, monkeypatch):
         monkeypatch.setattr(mailer, "send_mail", lambda *a, **k: calls.append(1))
         mailer.process(c, v, now)  # este v odstupe 10 minut
         assert calls == []
+
+
+def test_personal_mails_are_scoped_per_user(env):
+    app, _ = env
+    v: Vault = app.state.vault
+    now = datetime.now().replace(hour=9, minute=0, second=0, microsecond=0)
+    import json
+    with app.state.db.connect() as c:
+        s = _settings(v, daily=False, daily_time="07:00")
+        s["recipients"] = []  # bez spolocneho zoznamu
+        mailer.save_settings(c, s)
+        uid = {r["username"]: r["id"] for r in c.execute("SELECT id, username FROM users")}
+        for name, mail in (("rec", "rec@example.local"), ("dr", "dr@example.local"), ("lab", "lab@example.local")):
+            c.execute("UPDATE users SET email=? WHERE id=?", (mail, uid[name]))
+            mailer.set_setting(c, f"usermail_{uid[name]}", json.dumps({"daily": True, "alerts": True}))
+        c.execute("INSERT INTO user_scopes(user_id,router_id,site) VALUES(?,?,?)",
+                  (uid["dr"], c.execute("SELECT id FROM routers WHERE aet='router-a'").fetchone()["id"], "dest-1.example"))
+        mailer.process(c, v, now)
+        n1 = len(SENT)
+        mailer.process(c, v, now)
+        assert len(SENT) == n1  # druhy beh nic neposle
+        first = list(SENT)
+        rc = load_role_config(c)
+        rc["lekar"]["perms"] = set(rc["lekar"]["perms"]) | {"fwcache"}
+        save_role_config(c, rc)
+        c.execute("DELETE FROM settings WHERE key LIKE 'ulast_%'")
+        SENT.clear()
+        mailer.process(c, v, now)  # po pridani prava Forward Cache dostane lekar aj upozornenie za svoje ciele
+        late = [m.get_body(("plain",)).get_content() for m in SENT if m["To"] == "dr@example.local"]
+        assert any("dest-1.example" in t for t in late)
+        SENT.clear()
+    by = {}
+    for m in first:
+        by.setdefault(m["To"], []).append(m.get_body(("plain",)).get_content())
+    assert set(by) == {"rec@example.local", "dr@example.local", "lab@example.local"}
+    rec = "\n".join(by["rec@example.local"])
+    assert "router-a: prijaté 2" in rec and "router-b" not in rec and "dest-1.example" not in rec and "PACIENT" not in rec
+    dr = "\n".join(by["dr@example.local"])
+    assert "router-a: prijaté 1" in dr and "dest-1.example" not in dr  # lekar nema pravo na Forward Cache
+    lab = "\n".join(by["lab@example.local"])
+    assert "router-a: prijaté 3" in lab and "router-b" in lab and "dest-1.example" in lab
+
+
+def test_user_mail_form(env):
+    from conftest import csrf_of, make_client
+    app, _ = env
+    cl = make_client(app, "admin")
+    with app.state.db.connect() as c:
+        rid = c.execute("SELECT id FROM users WHERE username='rec'").fetchone()["id"]
+    tok = csrf_of(cl, "/admin/users")
+    r = cl.post(f"/admin/users/{rid}/update", data={"csrf": tok, "role": "recepcia", "email": "", "active": "1", "um_daily": "1"}, follow_redirects=False)
+    assert "err=" in r.headers["location"]  # bez e-mailu sa nezapne
+    r = cl.post(f"/admin/users/{rid}/update", data={"csrf": tok, "role": "recepcia", "email": "rec@example.local", "active": "1", "um_weekly": "1", "um_alerts": "1"}, follow_redirects=False)
+    assert "msg=" in r.headers["location"]
+    with app.state.db.connect() as c:
+        assert mailer.user_mail_prefs(c, rid) == {"daily": False, "weekly": True, "monthly": False, "alerts": True}
+    assert "Osobné e-maily" in cl.get("/admin/users").text
