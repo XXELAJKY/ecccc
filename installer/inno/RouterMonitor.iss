@@ -1,7 +1,7 @@
 ; Graficky instalator ePACS Monitor (Inno Setup 6). Zostavenie: installer\inno\build.ps1
 ; Sprievodca zbiera nastavenia a potom spusti installer\install.ps1 (rovnaka logika ako konzolova instalacia).
 #ifndef AppVersion
-  #define AppVersion "0.5.0"
+  #define AppVersion "0.6.0"
 #endif
 #define Root "..\.."
 

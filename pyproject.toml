@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "routermon"
-version = "0.5.0"
+version = "0.6.0"
 description = "Prehľad prenosov DICOM routerov: štatistiky, zaseknuté zásielky, API, RSS a e-mail"
 requires-python = ">=3.11"
 dependencies = [
