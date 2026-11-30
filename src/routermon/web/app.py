@@ -562,7 +562,8 @@ def create_app(cfg: Config, restart_hook=None) -> FastAPI:
             raise HTTPException(404)
         try:
             res = make_driver(cfg).check_login(dict(r), vault.decrypt(r["password_enc"]))
-            return back("/admin/settings?s=routers", msg=f"{r['aet']}: {res}")
+            hint = " Zobrazená chyba zberu je z posledného zberu a zmizne až po úspešnom zbere – spusti „Spustiť zber teraz“." if r["last_error"] else ""
+            return back("/admin/settings?s=routers", msg=f"{r['aet']}: {res}.{hint}"[:300])
         except Exception as e:  # noqa: BLE001
             return back("/admin/settings?s=routers", err=f"{r['aet']}: {str(e)[:200]}")
 

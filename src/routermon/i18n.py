@@ -261,6 +261,8 @@ T: dict[str, tuple[str, str]] = {
     "Mesačný súhrn": ("Měsíční souhrn", "Monthly summary"),
     "Okamžité upozornenia na zaseknuté zásielky": ("Okamžitá upozornění na zaseknuté zásilky", "Instant alerts for stuck deliveries"),
     "Osobné e-maily sa nezapli: používateľ nemá vyplnený e-mail.": ("Osobní e-maily se nezapnuly: uživatel nemá vyplněný e-mail.", "Personal e-mails were not enabled: the user has no e-mail address."),
+    " Zobrazená chyba zberu je z posledného zberu a zmizne až po úspešnom zbere – spusti „Spustiť zber teraz“.":
+        (" Zobrazená chyba sběru je z posledního sběru a zmizí až po úspěšném sběru – spusť „Spustit sběr nyní“.", " The collection error shown is from the last collection and disappears only after a successful one – run “Run collection now”."),
     "Tokeny": ("Tokeny", "Tokens"),
     "Rola": ("Role", "Role"),
     "Vytvorený": ("Vytvořen", "Created"),
