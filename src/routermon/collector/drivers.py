@@ -192,6 +192,41 @@ class PlaywrightDriver:
         except Exception as e:
             raise DriverError("Prihlásenie zlyhalo alebo sa stránka nenačítala (skontroluj login a adresu).") from e
 
+    def _click_text(self, page, text: str) -> bool:
+        """Klikne na viditelny prvok s presnym textom. SmartClient ma texty aj v skrytych/orezanych kopiach tabulky,
+        preto sa nevyberie slepo prvy vyskyt. Vrati False, ak sa kliknut nepodarilo (zber potom pokracuje)."""
+        loc = page.get_by_text(text, exact=True)
+        try:
+            cands = [loc.nth(i) for i in range(min(loc.count(), 20))]
+        except Exception:  # noqa: BLE001
+            return False
+        vis = []
+        for c in cands:
+            try:
+                if c.is_visible():
+                    vis.append(c)
+            except Exception:  # noqa: BLE001
+                pass
+        for c in vis or cands:
+            try:
+                c.scroll_into_view_if_needed(timeout=3000)
+                c.click(timeout=5000)
+                return True
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                c.click(timeout=3000, force=True)
+                return True
+            except Exception:  # noqa: BLE001
+                pass
+            try:
+                for ev in ("mousedown", "mouseup", "click"):
+                    c.dispatch_event(ev, timeout=3000)
+                return True
+            except Exception:  # noqa: BLE001
+                pass
+        return False
+
     def _tab_labels(self, page) -> list:
         try:
             return page.evaluate("""() => Array.from(document.querySelectorAll('.headerButton, .tabTitle, [role=tab]')).map(e => (e.innerText || '').trim()).filter(Boolean).slice(0, 30)""")
@@ -251,7 +286,10 @@ class PlaywrightDriver:
                     dest = row[di] if di < len(row) else ""
                     if not dest:
                         continue
-                    page.get_by_text(dest, exact=True).first.click()  # výber riadku, nič sa nemení
+                    if not self._click_text(page, dest):  # výber riadku, nič sa nemení
+                        snap.diag.setdefault("fw_click_failed", []).append(dest)
+                        log.warning("Forward Cache: cieľ %s sa nepodarilo otvoriť, preskakujem detail zásielok", dest)
+                        continue
                     page.wait_for_timeout(900)
                     items = page.evaluate(EXTRACT_JS)
                     study = pick_best(items, lambda hs: "send attempts" in hs)

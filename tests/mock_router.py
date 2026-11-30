@@ -17,6 +17,7 @@ PAGE = r"""<!doctype html><html><head><meta charset="utf-8"><title>mock</title>
  table.listTable{border-collapse:collapse} table.listTable td{padding:3px 8px;border-bottom:1px solid #ddd;height:22px}
  .tab{display:inline-block;padding:6px 12px;cursor:pointer;border:1px solid #888} .hidden{display:none}
 </style></head><body>
+<div style="display:none"><span>dest-1.example</span><span>dest-2.example</span></div>
 <div id="login"><input id="u"><input type="password" id="p"><button onclick="doLogin()">Login</button><div id="err"></div></div>
 <div id="app" class="hidden">
   <div><span class="tab" onclick="show('t1')">History of transfers</span><span class="tab" onclick="show('t2')">Forward Cache</span><span class="tab" onclick="show('t3')">Log Files</span></div>
